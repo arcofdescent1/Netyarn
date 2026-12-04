@@ -49,20 +49,23 @@ test('staging registration, invitation scope, verified claim, and password recov
  const create=(handle,email,extra={})=>({handle,email,name:handle+' pen name',realName:'Private '+handle,password,...extra});
  const seed={title:'Private staging draft',start:'seed',audience:'Invite only',kind:'Branching story',seedTitle:'Opening',seed:'Private test manuscript.'};
  await visitor('register',create('denied','denied@example.test'),403);
- await owner('register',create('owner','owner@example.test',{stagingCode:'disposable-staging-code'}));
+ const signup=await owner('register',create('owner','owner@example.test',{stagingCode:'disposable-staging-code'}));
+ assert.match(signup.verification.id,/^[a-f0-9]{48}$/);
+ const signupMessage=await db.prepare('SELECT subject FROM test_mail WHERE email=? ORDER BY rowid DESC LIMIT 1').bind('owner@example.test').first();
+ assert.equal(signupMessage.subject,'Confirm your Netyarn staging signup');
  assert.deepEqual(Object.keys((await owner('session')).account).sort(),['handle','id','name']);
  await owner('projects',seed,403,'https://other.example.test');
  const {id}=await owner('projects',seed,201);
  await visitor('project/'+id,undefined,401);
  assert.deepEqual((await visitor('discover')).projects,[]);
  await owner('project/'+id+'/email-invite',{email:'reader@example.test',role:'reader'},403);
- async function verify(client,email){
-  const challenge=await client('auth-email-start',{email,password});
+ async function verify(client,email,pending){
+  const challenge=pending||await client('auth-email-start',{email,password});
   const code=(await latest(email)).match(/\b\d{6}\b/)[0];
   await client('auth-email-confirm',{challenge:challenge.id,code});
   await client('auth-email-confirm',{challenge:challenge.id,code},400);
  }
- await verify(owner,'owner@example.test');
+ await verify(owner,'owner@example.test',signup.verification);
  await owner('project/'+id+'/email-invite',{email:'reader@example.test',role:'reviewer'});
  const token=(await latest('reader@example.test')).match(/join\/([a-f0-9]{64})/)[1];
  assert.equal((await visitor('email-join/'+token)).title,null);

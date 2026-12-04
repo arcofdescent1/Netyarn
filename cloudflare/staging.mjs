@@ -101,14 +101,14 @@ async function rate(db,key,limit){
   ON CONFLICT(name,window) DO UPDATE SET count=count+1 RETURNING count`,name,window);
  if(row.count>limit)throw fault(429,'Too many attempts. Try again in a few minutes.');
 }
-async function issueSession(db,user,prior){
+async function issueSession(db,user,prior,extra={}){
  const raw=random(32), expiry=7*24*60*60;
  const statements=[db.stmt('INSERT INTO sessions SELECT ?,id,? FROM accounts WHERE id=? AND password_hash=?',
   await hash(raw),Date.now()+expiry*1000,user.id,user.password_hash)];
  if(prior)statements.unshift(db.stmt('DELETE FROM sessions WHERE proof=?',prior));
  const results=await db.batch(statements);
  if(!results.at(-1).meta.changes)throw fault(401,'Sign in with your current password.');
- return json({account:accountView(user)},200,{'Set-Cookie':sessionCookie(raw,expiry)});
+ return json({account:accountView(user),...extra},200,{'Set-Cookie':sessionCookie(raw,expiry)});
 }
 async function checkPassword(user,value){
  const actual=await passwordHash(passwordOf(value),user?.salt||'staging-account-timing-salt');
@@ -120,7 +120,7 @@ async function inviteByToken(db,token){
   JOIN projects p ON p.id=i.project AND p.owner=i.sender JOIN accounts a ON a.id=i.sender
   WHERE i.proof=? AND i.sent=1 AND i.expires>? AND p.audience<>'Personal'`,await hash(token),Date.now());
 }
-async function codeStart(db,env,deliver,user,purpose,email){
+async function codeStart(db,env,deliver,user,purpose,email,signup=false){
  if(!env.RESEND_API_KEY||!env.RESEND_FROM)throw fault(503,'Staging email delivery is awaiting Resend configuration.');
  const id=random(24);
  // Rejection sampling avoids favoring some six-digit codes.
@@ -131,8 +131,9 @@ async function codeStart(db,env,deliver,user,purpose,email){
   ON CONFLICT(account,purpose) DO UPDATE SET id=excluded.id,email=excluded.email,proof=excluded.proof,expires=excluded.expires,attempts=0,claim=NULL`,
   id,user.id,purpose,email,await proofFor(env,id,code),expires);
  try{
-  await deliver(env,{id,to:email,subject:purpose==='reset'?'Reset your Netyarn staging password':'Verify your Netyarn staging email',
-   text:'Your Netyarn staging code is '+code+'. It expires in ten minutes.'});
+  await deliver(env,{id,to:email,
+   subject:purpose==='reset'?'Reset your Netyarn staging password':signup?'Confirm your Netyarn staging signup':'Verify your Netyarn staging email',
+   text:'Your Netyarn staging code is '+code+'. It expires in ten minutes. If you did not request it, you can ignore this message.'});
  }catch(error){await db.run('DELETE FROM auth_codes WHERE id=?',id);throw error;}
  return {id,destination:email.replace(/^(.).*(@.*)$/,'$1•••$2')};
 }
@@ -261,7 +262,15 @@ async function stageRequest(request,env,deliver){
   const result=await db.run('INSERT INTO accounts VALUES (?,?,?,?,?,?,?,0) ON CONFLICT(handle) DO NOTHING',
    account.id,account.handle,account.name,name,salt,secret,email);
   if(!result.meta.changes)throw fault(409,'That handle is unavailable.');
-  return issueSession(db,{...account,password_hash:secret},prior);
+  let verification;
+  if(email&&env.RESEND_API_KEY&&env.RESEND_FROM&&env.CODE_SECRET){
+   try{verification=await codeStart(db,env,deliver,account,'email',email,true);}
+   catch(error){
+    if(error.status!==503)throw error;
+    verification={deliveryFailed:true};
+   }
+  }
+  return issueSession(db,{...account,password_hash:secret},prior,verification?{verification}:{});
  }
  if(operation==='login'&&post){
   const data=await boundedJson(request),handle=handleOf(data.handle);

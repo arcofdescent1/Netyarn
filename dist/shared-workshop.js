@@ -749,7 +749,10 @@ async function sharedSubmit(form,submitter){
    return;
   }
   if(result.challenge){showAccountAuth('login-code',{...result.challenge,challenge:result.challenge.id});return;}
-  finishAccountAuth(result.account);return;
+  finishAccountAuth(result.account);
+  if(result.verification?.id)showAccountAuth('email-code',{challenge:result.verification.id,destination:result.verification.destination});
+  else if(result.verification?.deliveryFailed)notify('Account created. Request a new verification code from Account settings.');
+  return;
  }
  if(operation==='logout'){
   await sharedRequest('logout',{});closeSharedMessenger();messengerDrafts.clear();sharedAccount=null;sharedError='';go('home');return;
