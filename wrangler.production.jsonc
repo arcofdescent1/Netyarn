@@ -1,0 +1,15 @@
+{
+  "name": "netyarn-production",
+  "main": "cloudflare/production.mjs",
+  "compatibility_date": "2026-12-04",
+  "workers_dev": true,
+  "preview_urls": false,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "netyarn-production",
+      "database_id": "f2b8c7f8-a414-45e4-a7bb-a4b435cf4171",
+      "migrations_dir": "cloudflare/migrations"
+    }
+  ]
+}

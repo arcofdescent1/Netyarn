@@ -20,6 +20,12 @@
 
 ## Shared production release
 
+[Production Worker](https://netyarn-production.dseppi.workers.dev/) and the dedicated `netyarn-production` database are provisioned. The Worker serves a launch page and returns 503 on application API requests. [Production health](https://netyarn-production.dseppi.workers.dev/api/production/health) confirms its database binding. The preview and staging remain separately addressable.
+
+GoDaddy hosts `netyarn.com` DNS. The Resend sending configuration publishes `resend._domainkey` as TXT and `rsend` and `send` as CNAME records. Receiving stays disabled. Preserve these records and the existing DMARC policy when moving DNS. The apex currently points to GoDaddy WebsiteBuilder. Move site traffic only when the production application is ready: copy existing DNS to a Cloudflare zone, activate the zone at GoDaddy, then attach the production Worker to `netyarn.com` and `www.netyarn.com` as appropriate. [Cloudflare Worker custom domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
+
+After Resend verifies the domain, use a domain-scoped, sending-only key. Keep staging and production credentials separate. Validate email confirmation, recovery, and an invitation in real inboxes before enabling registration. Stage activity notifications through an opt-in, retryable outbox. Authenticator-app verification uses TOTP. SMS verification requires a separate delivery provider.
+
 The Node loopback server is the development implementation. It depends on local SQLite, local files, background timers, and native processes. The static Worker configuration does not run that server. Keep production traffic and real member data off the preview.
 
 | Release requirement | Acceptance check |

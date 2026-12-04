@@ -22,3 +22,4 @@ jobs:
         run: npm test
       - run: npm run preview:check
       - run: npm run staging:check
+      - run: npm run production:check

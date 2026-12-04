@@ -14,7 +14,8 @@
     "preview:deploy": "wrangler deploy",
     "staging:check": "wrangler deploy --dry-run --config wrangler.staging.jsonc",
     "staging:migrate": "wrangler d1 migrations apply netyarn-staging --remote --config wrangler.staging.jsonc",
-    "staging:deploy": "wrangler deploy --config wrangler.staging.jsonc"
+    "staging:deploy": "wrangler deploy --config wrangler.staging.jsonc",
+    "production:check": "wrangler deploy --dry-run --config wrangler.production.jsonc"
   },
   "devDependencies": {
     "miniflare": "5.20261201.0-beta",
