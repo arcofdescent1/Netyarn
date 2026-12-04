@@ -101,12 +101,16 @@ async function main(){
   api=createSharedApi({filename:':memory:',origin,sendJson,deliver:async message=>deliveries.push(message),async requestBytes(req){
    const chunks=[];for await(const chunk of req)chunks.push(chunk);return Buffer.concat(chunks);
   }});
-  browser=spawn(process.env.NETYARN_QA_CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe',[
-   '--headless','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+temp,'about:blank'
-  ],{windowsHide:true,stdio:'ignore'});
+  const chromeArgs=['--headless','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+temp];
+  if(process.env.GITHUB_ACTIONS==='true'&&process.platform==='linux')chromeArgs.push('--no-sandbox');
+  browser=spawn(process.env.NETYARN_QA_CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe',
+   [...chromeArgs,'about:blank'],{windowsHide:true,stdio:['ignore','ignore','pipe']});
+  let chromeStderr='';
+  browser.stderr.on('data',chunk=>{chromeStderr=(chromeStderr+chunk).slice(-2000);});
   let launchError;
   browser.once('error',error=>{launchError=error;});
   const [,endpoint]=await until(async()=>{
+   if(browser.exitCode!==null)throw Error('Chrome exited before opening its debugging port: '+chromeStderr);
    if(launchError)throw launchError;
    const file=await fs.readFile(path.join(temp,'DevToolsActivePort'),'utf8').catch(()=>null);
    if(!file)return false;

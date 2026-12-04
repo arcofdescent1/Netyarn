@@ -7,7 +7,7 @@
   },
   "scripts": {
     "start": "node serve-local.cjs",
-    "test": "node --test shared-api.test.cjs collaboration-browser.test.cjs staging-worker.test.mjs",
+    "test": "node --test --test-concurrency=1 shared-api.test.cjs collaboration-browser.test.cjs staging-worker.test.mjs",
     "test:api": "node --test shared-api.test.cjs",
     "preview:check": "wrangler deploy --dry-run",
     "preview:dev": "wrangler dev --local",
