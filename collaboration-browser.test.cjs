@@ -102,7 +102,6 @@ async function main(){
    const chunks=[];for await(const chunk of req)chunks.push(chunk);return Buffer.concat(chunks);
   }});
   const chromeArgs=['--headless','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+temp];
-  if(process.env.GITHUB_ACTIONS==='true'&&process.platform==='linux')chromeArgs.push('--no-sandbox');
   browser=spawn(process.env.NETYARN_QA_CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe',
    [...chromeArgs,'about:blank'],{windowsHide:true,stdio:['ignore','ignore','pipe']});
   let chromeStderr='';
