@@ -20,6 +20,10 @@
 
 ## Shared production release
 
+Hosted projects use the shared Writing Studio and Story Map on the same account and project. Drafts are private to their author and each save checks the current project role and draft version. Named checkpoints include draft fields and illustrations. A restore saves the previous draft first. Project owners and stewards review submitted branches before they appear on the published map. On-host tests can use `node collaboration-browser.test.cjs --hosted-studio` with the ignored staging signup-code file.
+
+Use the local server for Qwen, private transcription, and native manuscript conversion. Those services remain separate from the hosted editor.
+
 [Production Worker](https://netyarn-production.dseppi.workers.dev/) serves the hosted Workshop against the dedicated `netyarn-production` database. Signup requires an email address and sends a confirmation automatically. The Workshop requires email verification. Password reset accepts a single-use code and revokes existing sessions. [Production health](https://netyarn-production.dseppi.workers.dev/api/production/health) checks its database and email bindings. The preview and staging remain separately addressable.
 
 GoDaddy is the registrar for `netyarn.com`. Cloudflare is authoritative for DNS. The Resend sending configuration uses `resend._domainkey` as TXT and `rsend` and `send` as DNS-only CNAME records. Receiving stays disabled. Preserve these records and the existing DMARC policy during DNS changes. Cloudflare routes `netyarn.com/*` and `www.netyarn.com/*` to the production Worker over proxied DNS records. [Cloudflare Worker routes](https://developers.cloudflare.com/workers/configuration/routing/routes/)

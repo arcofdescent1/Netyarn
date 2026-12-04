@@ -10,12 +10,14 @@ for(const environment of ['staging','production'])test(environment+' registratio
  const mf=new Miniflare(convertV4MiniflareOptions({
   compatibilityDate:'2026-12-04',
   modules:[
-   {type:'ESModule',path:'fixture.mjs',contents:`import {createStagingWorker} from './staging.mjs';
+   {type:'ESModule',path:'fixture.mjs',contents:`import {createStagingWorker} from './cloudflare/staging.mjs';
     export default createStagingWorker(async(env,message)=>{
      await env.DB.prepare('INSERT INTO test_mail (email, subject, body) VALUES (?,?,?)')
       .bind(message.to,message.subject,message.text).run();
     });`},
-   {type:'ESModule',path:'staging.mjs',contents:workerSource}
+   {type:'ESModule',path:'cloudflare/staging.mjs',contents:workerSource},
+   {type:'ESModule',path:'cloudflare/shared-studio.mjs',contents:await readFile(new URL('./cloudflare/shared-studio.mjs',import.meta.url),'utf8')},
+   {type:'CommonJS',path:'shared-draft-fields.cjs',contents:await readFile(new URL('./shared-draft-fields.cjs',import.meta.url),'utf8')}
   ],
   bindings:{NETYARN_ENV:environment,CANONICAL_ORIGIN:base,STAGING_SIGNUP_CODE:'disposable-staging-code',CODE_SECRET:'disposable-hmac-secret',
    RESEND_API_KEY:'injected-test-transport',RESEND_FROM:'test@example.test'},
@@ -23,8 +25,10 @@ for(const environment of ['staging','production'])test(environment+' registratio
  }));
  t.after(()=>mf.dispose());
  const db=await mf.getD1Database('DB');
- const migration=await readFile(new URL('./cloudflare/migrations/0001_staging.sql',import.meta.url),'utf8');
- await db.batch(migration.trim().split(';').map(sql=>sql.trim()).filter(Boolean).map(sql=>db.prepare(sql)));
+ for(const file of ['0001_staging.sql','0002_shared_studio.sql']){
+  const migration=await readFile(new URL('./cloudflare/migrations/'+file,import.meta.url),'utf8');
+  await db.batch(migration.trim().split(';').map(sql=>sql.trim()).filter(Boolean).map(sql=>db.prepare(sql)));
+ }
  await db.prepare('CREATE TABLE test_mail(email TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL)').run();
  async function latest(email){
   return (await db.prepare('SELECT body FROM test_mail WHERE email=? ORDER BY rowid DESC LIMIT 1').bind(email).first()).body;
@@ -94,4 +98,40 @@ for(const environment of ['staging','production'])test(environment+' registratio
  await relogin('login',{handle:'reader',password},401);
  await relogin('login',{handle:'reader',password:'replacement-password-value'});
  assert.equal((await relogin('project/'+id)).project.role,'reviewer');
+ const route='project/'+id;
+ const {project}=await owner(route);
+ const parent=project.pages[0].id;
+ await relogin(route+'/draft',{parent,title:'Denied',body:'Reader cannot write'},403);
+ await owner(route+'/member',{handle:'reader',role:'contributor'});
+ const draft=await relogin(route+'/draft',{parent,title:'Branch',body:'Original body',notes:'Private notes',scraps:['Cut line'],checkpointLabel:'Initial'});
+ assert.equal((await owner(route)).project.drafts.length,0);
+ await owner(route+'/checkpoint',{id:draft.id,checkpoint:draft.checkpoints[0].id},404);
+ const next={id:draft.id,version:draft.version,title:'Branch',body:'Second version'};
+ const saved=await relogin(route+'/draft',next);
+ await relogin(route+'/draft',{...next,body:'Stale editor'},409);
+ const restored=await relogin(route+'/restore-draft',{id:draft.id,version:saved.version,checkpoint:draft.checkpoints[0].id});
+ assert.equal(restored.fields.notes,'Private notes');
+ assert.equal(restored.fields.body,'Original body');
+ assert.deepEqual(restored.fields.scraps,['Cut line']);
+ assert.equal(restored.checkpoints.length,2);
+ await owner(route+'/member',{handle:'reader',role:'reader'});
+ await relogin(route+'/draft',{...next,version:restored.version},403);
+ await owner(route+'/member',{handle:'reader',role:'contributor'});
+ const submitted=await relogin(route+'/submit',{id:draft.id,version:restored.version});
+ assert.equal((await owner(route)).project.pages.find(page=>page.id===submitted.page).status,'pending');
+ await relogin(route+'/review',{page:submitted.page,version:1,decision:'published'},403);
+ await owner(route+'/review',{page:submitted.page,version:1,decision:'published'});
+ const published=(await relogin(route)).project.pages.find(page=>page.id===submitted.page);
+ assert.equal(published.body,'Original body');
+ assert.equal(published.parent,parent);
+ assert.equal(published.notes,undefined);
+ await relogin(route+'/critique',{page:published.id,body:'Works well.'});
+ await relogin(route+'/rate',{page:published.id,stars:5});
+ const withReview=(await owner(route)).project;
+ assert.equal(withReview.critiques[0].body,'Works well.');
+ assert.equal(withReview.pages.find(page=>page.id===published.id).rating.average,5);
+ const blank=await owner('projects',{start:'blank',title:'A blank project',audience:'Personal'},201);
+ const blankDraft=await owner('project/'+blank.id+'/draft',{id:blank.draftId,version:1,title:'First page',body:'An opening.'});
+ await owner('project/'+blank.id+'/submit',{id:blank.draftId,version:blankDraft.version});
+ assert.equal((await owner('project/'+blank.id)).project.pages[0].status,'published');
 });

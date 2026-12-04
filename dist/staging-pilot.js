@@ -27,20 +27,19 @@ function stagingProject(project,section){
   sharedAudienceControls([],project.audience)+sharedButton('Save audience')+'</form></section>';
  const members='<section class="panel"><h2>Members</h2>'+
   (project.members.map(member=>'<p>'+sharedIdentity(member.name,member.handle)+' · '+esc(member.role)+'</p>').join('')||'<p>No accepted members yet.</p>')+'</section>';
- const read=project.pages.map(page=>'<article class="panel"><h2>'+esc(page.title)+'</h2><p>'+sharedIdentity(page.authorName,page.authorHandle)+'</p>'+
-  sharedManuscript(page,'stage-project')+'</article>').join('');
+ const roleForm=project.members.length?'<form data-shared-form="member" data-project="'+project.id+'">'+
+  '<label>Member<select name="handle">'+project.members.map(member=>'<option value="'+esc(member.handle)+'">@'+esc(member.handle)+'</option>').join('')+'</select></label>'+
+  list('Change project role','role',['reader','reviewer','contributor','steward','none'])+sharedButton('Save role')+'</form>':'';
+ const views={story:sharedVisualStory,list:sharedStory,drafts:sharedDrafts,review:sharedReview};
+ const content=section==='access'&&project.role==='owner'?'<div class="shared-cards">'+audience+emailProjectInvitationPanel(project)+members+
+  (roleForm?'<section class="panel">'+roleForm+'</section>':'')+'</div>':
+  views[section]?views[section](project):['draft','edit-draft','revise'].includes(section)?'<p role="status">Opening Writing Studio…</p>':sharedVisualStory(project);
  return stagingShell(project.title,'<div class="actions">'+sharedAction('#shared','All projects','chevron-left')+
-  sharedAction(sharedPath(project.id),'Read project','book-open')+
+  sharedAction(sharedPath(project.id),'Story map','git-fork')+(project.member?sharedAction(sharedPath(project.id,'drafts'),'My drafts','pencil'):'')+
+  (project.staff?sharedAction(sharedPath(project.id,'review'),'Review queue','clipboard-list'):'')+
   (project.role==='owner'?sharedAction(sharedPath(project.id,'access'),'Access & invitations','mail'):'')+
   (project.audience==='Public'?sharedAction(publicStoryHref(project.id),'Guest reader','external-link'):'')+'</div>'+
-  (section==='access'&&project.role==='owner'?'<div class="shared-cards">'+audience+emailProjectInvitationPanel(project)+members+'</div>':read));
-}
-function stagingCreate(){
- return stagingShell('New project','<section class="panel"><form data-shared-form="project">'+sharedAppearsAs()+
-  '<input type="hidden" name="start" value="seed"><label>Working title<input name="title" required maxlength="180"></label>'+
-  sharedAudienceControls([],'Invite only')+list('Format','kind',['Branching story','Draft workshop','Picture book'])+
-  area('Summary','summary','',false)+'<label>Seed title<input name="seedTitle" required maxlength="180"></label>'+
-  '<label>Seed text<textarea name="seed" required maxlength="60000"></textarea></label>'+sharedButton('Create project','plus')+'</form></section>');
+  content);
 }
 function stagingExplore(data){
  return stagingShell('Explore',resumePublicReading(data.projects.length?data.projects:[publicReadingSample])+
@@ -48,7 +47,8 @@ function stagingExplore(data){
    sharedAction(publicStoryHref(project.id),'Read story','book-open')+'</article>').join(''):
    '<section class="panel"><h2>The Lighthouse Letters</h2>'+sharedAction(publicStoryHref(publicReadingSample.id),'Read sample story','book-open')+'</section>')+'</div>');
 }
-async function renderStaging(view,current,section,id,tab){
+async function renderStaging(view,current,section,id,tab,item,revision){
+ let project=null;
  if(section==='read'){await openPublicStory(view,current,id,tab);return;}
  if(section==='join'){await openEmailInvitation(view,current,id);return;}
  if(!sharedAccount&&section!=='explore'){
@@ -67,15 +67,28 @@ async function renderStaging(view,current,section,id,tab){
    const [data,security]=await Promise.all([sharedRequest('profile'),sharedRequest('auth-security')]);
    profileSecurity=security;
    html=stagingProfile(data,security);
-  }else if(section==='new')html=stagingCreate();
-  else if(section==='project')html=stagingProject((await sharedRequest('project/'+encodeURIComponent(id))).project,tab);
+  }else if(section==='new')html=sharedCreate([],true);
+  else if(section==='project'){
+   project=(await sharedRequest('project/'+encodeURIComponent(id))).project;
+   if(current!==sharedRenderId)return;
+   html=stagingProject(project,tab||'story');
+  }
   else{
    const {projects}=await sharedRequest('projects');
    html=stagingShell('Workshop','<div class="actions">'+sharedAction('#shared/new','New project','plus','button primary')+
     sharedAction('#shared/profile','Account','user')+'</div><div class="shared-cards">'+(projects.map(project=>'<article class="panel"><h2>'+esc(project.title)+'</h2><p>'+
      esc(project.audience)+' · '+esc(project.role)+'</p>'+sharedAction(sharedPath(project.id),'Open project','book-open')+'</article>').join('')||'<p>No staging projects yet.</p>')+'</div>');
   }
-  if(current===sharedRenderId)view.innerHTML=html;
+  if(current!==sharedRenderId)return;
+  view.innerHTML=html;
+  if(project&&(!tab||tab==='story')){
+   mountSharedStoryMap();
+   if(item)selectSharedMapPage(item,revision==='review'?'review':'read');
+  }
+  if(project&&['draft','edit-draft','revise'].includes(tab)&&!startSharedStudio(project,tab,item)){
+   view.innerHTML=stagingShell(project.title,'<p class="note">This draft is unavailable or your role can’t edit it.</p>'+
+    sharedAction(sharedPath(project.id,'drafts'),'Back to my drafts','chevron-left'));
+  }
  }catch(error){
   if(current===sharedRenderId)view.innerHTML=stagingShell('Request unavailable','<p class="note" role="alert">'+esc(error.message)+'</p>'+sharedAction('#shared','Back to Workshop','chevron-left'));
  }

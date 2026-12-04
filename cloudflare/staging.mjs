@@ -1,3 +1,4 @@
+import {hostedProjectStudio} from './shared-studio.mjs';
 const encoder=new TextEncoder();
 const minute=60000;
 const roles=['reader','reviewer','contributor','steward'];
@@ -91,7 +92,7 @@ async function boundedJson(request){
    const {done,value}=await reader.read();
    if(done)break;
    total+=value.byteLength;
-   if(total>256000){await reader.cancel();throw fault(413,'This request is too large.');}
+   if(total>900000){await reader.cancel();throw fault(413,'This request is too large.');}
    text+=decoder.decode(value,{stream:true});
   }
   const value=JSON.parse(text+decoder.decode());
@@ -164,7 +165,7 @@ async function finishCode(db,row,change,values,revoke=false){
 
 async function publicProject(db,id){
  return db.get(`SELECT p.* FROM projects p WHERE p.id=? AND p.audience='Public' AND
-  EXISTS (SELECT 1 FROM pages r WHERE r.project=p.id AND r.parent IS NULL)`,id);
+  EXISTS (SELECT 1 FROM pages r WHERE r.project=p.id AND r.parent IS NULL AND r.status='published')`,id);
 }
 async function projectAccess(db,id,user){
  const project=await db.get(`SELECT p.*,m.role AS membership FROM projects p
@@ -174,9 +175,15 @@ async function projectAccess(db,id,user){
  if(!role&&!await publicProject(db,id))throw fault(404,'Project unavailable.');
  return {project,role:role||'visitor',member:Boolean(role)};
 }
-async function projectPages(db,id){
- return db.all(`SELECT p.*,a.name authorName,a.handle authorHandle,'published' status,1 version,0 hidden,
-  '' note FROM pages p JOIN accounts a ON a.id=p.author WHERE p.project=? ORDER BY p.created,p.id`,id);
+async function projectPages(db,id,user='',staff=false){
+ const rows=await db.all(`SELECT p.*,a.name authorName,a.handle authorHandle,
+  (SELECT AVG(stars) FROM project_ratings WHERE page=p.id) rating_average,
+  (SELECT COUNT(*) FROM project_ratings WHERE page=p.id) rating_count,
+  (SELECT stars FROM project_ratings WHERE page=p.id AND account=?) rating_mine
+  FROM pages p JOIN accounts a ON a.id=p.author WHERE p.project=?
+   AND (p.status='published' OR p.author=? OR ?=1) ORDER BY p.created,p.id`,user,id,user,Number(staff));
+ return rows.map(({metadata,rating_average,rating_count,rating_mine,...page})=>({...page,...JSON.parse(metadata),
+  hidden:0,rating:{average:Math.round((rating_average||0)*10)/10,count:rating_count,mine:rating_mine||0}}));
 }
 async function publicRead(db,id,selected){
  const project=await publicProject(db,id);
@@ -191,14 +198,18 @@ async function publicRead(db,id,selected){
 }
 async function projectDetail(db,id,user){
  const {project,role,member}=await projectAccess(db,id,user);
- const pages=await projectPages(db,id);
- const owner=role==='owner';
+ const owner=role==='owner',staff=owner||role==='steward';
+ const pages=await projectPages(db,id,member?user.id:'',staff);
+ const critiques=await db.all(`SELECT c.*,a.name authorName,a.handle authorHandle FROM project_critiques c
+  JOIN accounts a ON a.id=c.author JOIN pages p ON p.id=c.page
+  WHERE c.project=? AND (p.status='published' OR p.author=? OR ?=1) ORDER BY c.created,c.id`,id,member?user.id:'',Number(staff));
+ const drafts=await hostedProjectStudio(db).drafts(id,user.id,member);
  const emailInvitations=owner?await db.all(`SELECT id,email,role,expires FROM email_invites WHERE project=?
   AND sent=1 AND accepted IS NULL AND expires>? ORDER BY expires DESC`,id,Date.now()):[];
  const members=owner?await db.all(`SELECT a.name,a.handle,m.role FROM members m
   JOIN accounts a ON a.id=m.account WHERE m.project=? ORDER BY a.handle`,id):[];
- return {...project,role,member,staff:owner||role==='steward',pages,emailInvitations,members,communities:[],
-  drafts:[],critiques:[],editions:[],invitations:[],reports:[],decisions:[],chat:[],tags:[],emailPreferences:null};
+ return {...project,role,member,staff,pages,emailInvitations,members,communities:[],
+  drafts,critiques,editions:[],invitations:[],reports:[],decisions:[],chat:[],tags:[],emailPreferences:null};
 }
 async function sendProjectInvite(db,env,deliver,project,user,data){
  if(project.audience==='Personal')throw fault(409,'Change the audience to Invite only or Public before inviting readers.');
@@ -326,7 +337,7 @@ async function stageRequest(request,env,deliver){
  if(operation==='discover'&&!post){
   const projects=await db.all(`SELECT p.id,p.title,p.kind,p.summary,a.name authorName,a.handle FROM projects p
    JOIN accounts a ON a.id=p.owner WHERE p.audience='Public'
-   AND EXISTS(SELECT 1 FROM pages r WHERE r.project=p.id AND r.parent IS NULL) ORDER BY p.created DESC LIMIT 100`);
+   AND EXISTS(SELECT 1 FROM pages r WHERE r.project=p.id AND r.parent IS NULL AND r.status='published') ORDER BY p.created DESC LIMIT 100`);
   return json({projects:projects.map(project=>({...project,tags:[],followed:false,storyFollowed:false})),writers:[],authors:[]});
  }
  if(!user)throw fault(401,'Sign in to your Netyarn account.');
@@ -364,26 +375,39 @@ async function stageRequest(request,env,deliver){
  if(operation==='projects'&&post){
   const data=await boundedJson(request);
   await rate(db,'new-project:'+user.id,15);
-  if(data.start==='blank')throw fault(501,'Start from a seed to create this project.');
-  const id=uid(),now=Date.now();
+  if(data.start!==undefined)choose(data.start,['blank','seed'],'starting point');
+  const id=uid(),now=Date.now(),draftId=data.start==='blank'?uid():null;
   await db.batch([
    db.stmt('INSERT INTO projects VALUES (?,?,?,?,?,?,?)',id,user.id,field(data.title,180,'title'),
-    choose(data.kind,['Branching story','Draft workshop','Picture book'],'format'),choose(data.audience,audiences,'audience'),
+    draftId?'Branching story':choose(data.kind,['Branching story','Draft workshop','Picture book'],'format'),choose(data.audience,audiences,'audience'),
     field(data.summary??'',2000,'summary',true),now),
-   db.stmt('INSERT INTO pages VALUES (?,?,?,NULL,?,?,?)',uid(),id,user.id,field(data.seedTitle,180,'seed title'),field(data.seed,60000,'seed'),now)
+   draftId?db.stmt("INSERT INTO drafts(id,project,owner,title,body,version,updated) VALUES (?,?,?,'','',1,?)",draftId,id,user.id,now):
+    db.stmt('INSERT INTO pages(id,project,author,parent,title,body,created) VALUES (?,?,?,NULL,?,?,?)',
+     uid(),id,user.id,field(data.seedTitle,180,'seed title'),field(data.seed,60000,'seed'),now)
   ]);
-  return json({id},201);
+  return json({id,draftId},201);
  }
  const target=/^project\/([a-f0-9-]{36})(?:\/([a-z-]+))?$/.exec(operation);
  if(target){
   const [,id,action]=target;
   if(!post&&!action)return json({project:await projectDetail(db,id,user)});
-  if(post&&['email-invite','withdraw-email-invite','settings'].includes(action)){
+  if(post&&['draft','checkpoint','restore-draft','submit','review','critique','rate'].includes(action)){
+   const {project,role}=await projectAccess(db,id,user);
+   return json(await hostedProjectStudio(db).handle(action,project,user,role,await boundedJson(request)));
+  }
+  if(post&&['email-invite','withdraw-email-invite','settings','member'].includes(action)){
    const {project,role}=await projectAccess(db,id,user);
    if(role!=='owner')throw fault(403,'The project owner manages invitations and audience.');
    const data=await boundedJson(request);
    if(action==='email-invite')return sendProjectInvite(db,env,deliver,project,user,data);
    if(action==='withdraw-email-invite')await db.run('DELETE FROM email_invites WHERE project=? AND id=? AND accepted IS NULL',id,field(data.id,36,'invitation'));
+   if(action==='member'){
+    const member=await db.get('SELECT a.id FROM accounts a JOIN members m ON m.account=a.id WHERE m.project=? AND a.handle=?',id,handleOf(data.handle));
+    if(!member)throw fault(404,'Project member unavailable.');
+    const next=choose(data.role,[...roles,'none'],'project role');
+    if(next==='none')await db.run('DELETE FROM members WHERE project=? AND account=?',id,member.id);
+    else await db.run('UPDATE members SET role=? WHERE project=? AND account=?',next,id,member.id);
+   }
    if(action==='settings'){
     const audience=choose(data.audience,audiences,'audience');
     const [updated]=await db.batch([

@@ -37,7 +37,7 @@ function sharedMapDetail(context,page,mode){
    (project.member&&!project.archived?'<form data-shared-form="rate" data-project="'+project.id+'" data-page="'+page.id+'">'+
     list('Your rating','stars',['1','2','3','4','5'],String(page.rating.mine||5))+sharedButton('Save rating','star')+'</form>':'')+'</div>'+
    '<div class="row"><h3>Critiques</h3>'+sharedCritiques(project,page)+(project.critiques.some(item=>item.page===page.id)?'':'<p class="muted">No critiques yet.</p>')+'</div>'+
-   (page.author!==sharedAccount.id?'<details class="row"><summary>Report this page</summary><form data-shared-form="report" data-project="'+project.id+'" data-page="'+page.id+'" data-keep-map>'+
+   (!sharedStaging&&page.author!==sharedAccount.id?'<details class="row"><summary>Report this page</summary><form data-shared-form="report" data-project="'+project.id+'" data-page="'+page.id+'" data-keep-map>'+
     area('Reason','reason')+sharedButton('Send report','flag')+'</form></details>':'')+
    (pending.length&&!project.archived?'<div class="row"><h3>Awaiting review</h3>'+pending.map(item=>
     '<details class="row"><summary>'+esc(item.title)+'</summary>'+sharedPendingReview(project,item)+'</details>').join('')+'</div>':'');

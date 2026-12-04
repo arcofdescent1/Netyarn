@@ -10,6 +10,7 @@ const {randomUUID}=require('node:crypto');
 const {createSharedApi}=require('./shared-api.cjs');
 const {totp}=require('./account-security.cjs');
 const liveAi=process.argv.includes('--live-ai');
+const hostedStudio=process.argv.includes('--hosted-studio');
 const localBridge='http://127.0.0.1:4189';
 
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -101,6 +102,7 @@ async function main(){
   api=createSharedApi({filename:':memory:',origin,sendJson,deliver:async message=>deliveries.push(message),async requestBytes(req){
    const chunks=[];for await(const chunk of req)chunks.push(chunk);return Buffer.concat(chunks);
   }});
+  if(hostedStudio)origin='https://netyarn-staging.dseppi.workers.dev';
   const chromeArgs=['--headless','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+temp];
   browser=spawn(process.env.NETYARN_QA_CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe',
    [...chromeArgs,'about:blank'],{windowsHide:true,stdio:['ignore','ignore','pipe']});
@@ -192,6 +194,87 @@ async function main(){
    return {evaluate,open,click,form,register,text,waitFor,reload,viewport};
   }
 
+  if(hostedStudio){
+   const owner=await client(),second=await client(),outsider=await client();
+   const stagingCode=(await fs.readFile(path.join(__dirname,'.netyarn-data','staging-signup-code.txt'),'utf8')).trim();
+   const fixture={owner:'studio-smoke-'+randomUUID().slice(0,8),outsider:'studio-smoke-'+randomUUID().slice(0,8)};
+   await fs.writeFile(path.join(__dirname,'.netyarn-data','hosted-studio-fixture.json'),JSON.stringify(fixture));
+   const password=randomUUID();
+   async function registerFixture(browser,handle){
+    await browser.open('#shared');
+    await browser.click('#account-auth[open] [data-shared-auth=register]');
+    await browser.form('register',{handle,name:'Hosted Studio QA',realName:'Disposable staging fixture',password,stagingCode});
+    await browser.text('New project');
+   }
+   await registerFixture(owner,fixture.owner);
+   await registerFixture(outsider,fixture.outsider);
+   await owner.open('#shared/new');
+   await owner.form('project',{start:'blank',title:'Hosted Studio QA project',audience:'Invite only'});
+   await owner.waitFor('#writing-studio[open]');
+   const edit=async(browser,title,body)=>browser.evaluate(`(()=>{
+    const title=document.querySelector('#studio-title'),body=document.querySelector('#studio-body');
+    title.value=${JSON.stringify(title)};body.value=${JSON.stringify(body)};
+    title.dispatchEvent(new Event('input',{bubbles:true}));body.dispatchEvent(new Event('input',{bubbles:true}));
+   })()`);
+   const saved=browser=>until(()=>browser.evaluate('document.querySelector("#studio-save-state").textContent==="Saved to your account"'),'hosted autosave');
+   await edit(owner,'Opening','A **lantern** shines on the pier.');
+   await saved(owner);
+   const isolatedRoute=await owner.evaluate('location.hash');
+   const mapRoute=isolatedRoute.split('/').slice(0,3).join('/')+'/story';
+   await owner.click('[data-action=studio-tab][data-id=versions]');
+   await owner.click('[data-action=shared-studio-snapshot]');
+   await owner.evaluate('document.querySelector("#dialog input[name=label]").value="Hosted checkpoint"');
+   await owner.click('#dialog #submit');
+   await owner.waitFor('[data-action=shared-studio-restore]');
+   await second.open('#shared');
+   await second.form('login',{handle:fixture.owner,password});
+   await second.text('New project');
+   await second.open(isolatedRoute);
+   await second.waitFor('#writing-studio[open]');
+   assert.equal(await second.evaluate('document.querySelector("#studio-body").value'),'A **lantern** shines on the pier.');
+   await outsider.open(isolatedRoute);
+   await outsider.text('Project unavailable');
+   assert.equal(await outsider.evaluate('document.querySelector("#writing-studio").open'),false);
+   await edit(owner,'Opening','A different first page.');
+   await saved(owner);
+   await owner.click('[data-action=shared-studio-restore]');
+   await owner.click('#dialog #submit');
+   await until(()=>owner.evaluate('document.querySelector("#studio-body").value==="A **lantern** shines on the pier."'),'hosted checkpoint restore');
+   await owner.click('[data-action=studio-submit]');
+   await owner.click('#dialog #submit');
+   await owner.waitFor('[data-shared-map]');
+   await owner.viewport(450,680);
+   await owner.click('[data-action=shared-map-fullscreen]');
+   await owner.evaluate(`(()=>{
+    applyMapZoom(2);
+    const viewport=document.querySelector('[data-shared-map]');viewport.scrollLeft=22;viewport.scrollTop=65;
+   })()`);
+   await owner.click('[data-action=shared-map-panel][data-id=continue]');
+   const position=()=>owner.evaluate(`(()=>{
+    const viewport=document.querySelector('[data-shared-map]');return {
+    page:viewport.dataset.selected,x:viewport.scrollLeft,y:viewport.scrollTop,
+    zoom:document.querySelector('#map-stage').dataset.zoom,full:document.body.classList.contains('map-fullscreen')};
+   })()`);
+   const before=await position();
+   await owner.click('#page-detail a[href*="/draft/"]');
+   await owner.waitFor('#writing-studio[open]');
+   await edit(owner,'The second page','The **light** leads them inland.');
+   await saved(owner);
+   await owner.click('[data-action=studio-close]');
+   await owner.waitFor('[data-shared-map]');
+   assert.equal(await owner.evaluate('location.hash'),mapRoute);
+   assert.deepEqual(await position(),before);
+   await owner.click('#page-detail a[href*="/draft/"]');
+   await owner.waitFor('#writing-studio[open]');
+   await owner.click('[data-action=studio-submit]');
+   await owner.click('#dialog #submit');
+   await owner.waitFor('[data-shared-map]');
+   await owner.click('[data-action=shared-map-panel][data-id=review]');
+   await owner.form('review',{decision:'published',note:''});
+   await until(()=>owner.evaluate('document.querySelectorAll(".visual-node").length===2'),'hosted branch published');
+   console.log('Live staging browser verified same-project autosave, independent sign-in, private access, checkpoint restore, fullscreen map position, and branch publication.');
+   return;
+  }
   const owner=await client(),writer=await client(),steward=await client();
   await owner.open('#guilds');
   await owner.click('[data-action=new-group]');

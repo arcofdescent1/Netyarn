@@ -175,14 +175,14 @@ function sharedAudienceControls(communities,audience='Personal',spaceId=''){
   '<option value="">Choose a community</option>'+communities.map(space=>'<option value="'+esc(space.id)+'" data-kind="'+esc(space.kind)+'"'+
    (space.id===spaceId?' selected':'')+(space.kind===audience?'':' disabled hidden')+'>'+esc(space.title)+'</option>').join('')+'</select></label>';
 }
-function sharedCreate(communities){
+function sharedCreate(communities,hosted=false){
  return sharedShell('New shared project','Choose how to start and who can read the project.',
  '<section class="panel"><form data-shared-form="project">'+sharedAppearsAs()+projectStartPicker()+'<label>Working title<input name="title" required maxlength="180"></label>'+
- sharedAudienceControls(communities)+
+ sharedAudienceControls(communities,hosted?'Invite only':'Personal')+
  '<fieldset data-project-seed hidden disabled>'+list('Format','kind',['Branching story','Draft workshop','Picture book'])+
  area('Summary','summary','',false)+'<label>Seed title<input name="seedTitle" required maxlength="180"></label>'+
  '<label>Seed text<textarea name="seed" required maxlength="60000"></textarea></label></fieldset>'+
- '<details><summary>Discovery tags</summary>'+sharedTagFields('project',[])+'</details>'+sharedButton('Start writing','plus')+
+ (hosted?'':'<details><summary>Discovery tags</summary>'+sharedTagFields('project',[])+'</details>')+sharedButton('Start writing','plus')+
  ' '+sharedAction('#shared','Back to Workshop','chevron-left')+'</form></section>');
 }
 function sharedProjectNav(project,section){
@@ -226,7 +226,7 @@ function sharedManuscript(page,prefix){
   '<div class="manuscript-rendered">'+manuscriptHtml(page.body,prefix+'-'+page.id)+'</div>'+sharedAiDisclosure(page);
 }
 function sharedEditionRights(project,page,open=false){
- if(page.author!==sharedAccount.id||!project.member)return '';
+ if(sharedStaging||page.author!==sharedAccount.id||!project.member)return '';
  const form='<form data-shared-form="edition-permission" data-project="'+project.id+'" data-page="'+page.id+'" data-version="'+page.version+'">';
  const creditOptions=[['pen','Pen name',sharedAccount.name]];
  if(project.creditGuild)creditOptions.push(['guild','Collective guild',project.creditGuild.title]);
@@ -250,7 +250,7 @@ function sharedStory(project){
   return '<article class="panel shared-story-page" style="--shared-depth:'+Math.min(depth,5)+'"><div class="panel-head"><div><h3>'+esc(page.title)+'</h3><small>By '+sharedIdentity(page.authorName,page.authorHandle)+'</small></div></div>'+
    sharedManuscript(page,'shared')+
    '<div class="actions">'+(isWriter?sharedAction(sharedPath(project.id,'draft')+'/'+page.id,'Write continuation','plus'):'')+
-  (page.author!==sharedAccount.id?sharedAction(sharedPath(project.id,'report')+'/'+page.id,'Report page','flag'):'')+'</div>'+
+  (!sharedStaging&&page.author!==sharedAccount.id?sharedAction(sharedPath(project.id,'report')+'/'+page.id,'Report page','flag'):'')+'</div>'+
   sharedEditionRights(project,page)+sharedCritiques(project,page,threads)+'</article>'+
    (byParent.get(page.id)||[]).map(child=>card(child,depth+1)).join('');
  }
@@ -671,7 +671,7 @@ render=function(){
  $('#hero').hidden=true;$('#workspace').hidden=true;$('#breadcrumbs').hidden=true;
  const current=++sharedRenderId, view=$('#view');
  const [section,id,tab,item,revision]=sharedArgs();
- if(sharedStaging){void renderStaging(view,current,section,id,tab);return;}
+ if(sharedStaging){void renderStaging(view,current,section,id,tab,item,revision);return;}
  if(section==='read'){void openPublicStory(view,current,id,tab,item);return;}
  if(section==='join'){void openEmailInvitation(view,current,id);return;}
  if(section==='edition'){
