@@ -45,6 +45,8 @@ function authModalBody(mode,state){
    '<div class="auth-row"><label>Pen name<input name="name" required maxlength="80" autocomplete="nickname"></label>'+authHandle()+'</div>'+
    '<label>Real name <small>Private</small><input name="realName" required maxlength="160" autocomplete="name"></label>'+
    '<label>Recovery email <small>Private · optional</small><input name="email" type="email" maxlength="254" autocomplete="email"></label>'+
+   (sharedStaging?(sharedArgs()[0]==='join'?'<p class="auth-hint">Use the email address that received the invitation.</p>':
+    '<label>Staging sign-up code<input name="stagingCode" type="password" required maxlength="128" autocomplete="off"></label>'):'')+
    authPassword('Password',true)+'<p class="auth-hint">Use at least 12 characters. Verify your email in Account to enable password recovery.</p>'+
    sharedAppearsAs('Your pen name · @handle'),'Create account')+'<footer>Already registered? '+authSwitch('login','Sign in')+'</footer>';
   case 'forgot': return authForm('auth-forgot',authHandle(),'Send reset code','mail')+'<footer>'+authSwitch('login','Back to sign in')+'</footer>';

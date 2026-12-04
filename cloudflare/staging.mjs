@@ -1,0 +1,399 @@
+const encoder=new TextEncoder();
+const minute=60000;
+const roles=['reader','reviewer','contributor','steward'];
+const audiences=['Personal','Invite only','Public'];
+const uid=()=>crypto.randomUUID();
+const hex=bytes=>Array.from(new Uint8Array(bytes),byte=>byte.toString(16).padStart(2,'0')).join('');
+const random=length=>hex(crypto.getRandomValues(new Uint8Array(length)).buffer);
+const hash=async value=>hex(await crypto.subtle.digest('SHA-256',encoder.encode(value)));
+const fault=(status,message)=>Object.assign(new Error(message),{status});
+const json=(body,status=200,headers={})=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store','X-Robots-Tag':'noindex','X-Content-Type-Options':'nosniff',...headers}});
+const accountView=({id,handle,name})=>({id,handle,name});
+function same(a,b){
+ const left=encoder.encode(a),right=encoder.encode(b);
+ return left.byteLength===right.byteLength&&crypto.subtle.timingSafeEqual(left,right);
+}
+
+function field(value,max,label,optional=false){
+ if(typeof value!=='string'||value.length>max||(!optional&&!value.trim()))throw fault(400,'Enter a valid '+label+'.');
+ return value.trim();
+}
+function handleOf(value){
+ const handle=field(value,30,'handle').toLowerCase();
+ if(!/^[a-z0-9][a-z0-9_-]{2,29}$/.test(handle))throw fault(400,'Use 3–30 letters, numbers, hyphens, or underscores for your handle.');
+ return handle;
+}
+function emailOf(value){
+ const email=field(value,254,'email address').toLowerCase();
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw fault(400,'Enter a valid email address.');
+ return email;
+}
+function choose(value,values,label){
+ if(!values.includes(value))throw fault(400,'Choose a valid '+label+'.');
+ return value;
+}
+function passwordOf(value){
+ if(typeof value!=='string'||value.length<12||value.length>200)throw fault(400,'Use a password of 12–200 characters.');
+ return value;
+}
+async function passwordHash(password,salt){
+ const key=await crypto.subtle.importKey('raw',encoder.encode(password),'PBKDF2',false,['deriveBits']);
+ return hex(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:encoder.encode(salt),iterations:100000},key,256));
+}
+async function proofFor(env,id,code){
+ if(!env.CODE_SECRET)throw fault(503,'Account verification is awaiting staging configuration.');
+ const key=await crypto.subtle.importKey('raw',encoder.encode(env.CODE_SECRET),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ return hex(await crypto.subtle.sign('HMAC',key,encoder.encode(id+':'+code)));
+}
+function sessionCookie(value,maxAge){
+ return '__Host-netyarn_staging='+value+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+maxAge;
+}
+function cookieOf(request){
+ const match=(request.headers.get('Cookie')||'').match(/(?:^|;\s*)__Host-netyarn_staging=([a-f0-9]{64})(?:;|$)/);
+ return match?.[1]||'';
+}
+async function sendResend(env,{id,to,subject,text}){
+ if(!env.RESEND_API_KEY||!env.RESEND_FROM)throw fault(503,'Staging email delivery is awaiting Resend configuration.');
+ let response;
+ try{
+  response=await fetch('https://api.resend.com/emails',{
+   method:'POST',signal:AbortSignal.timeout(8000),headers:{
+    Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json','Idempotency-Key':'netyarn-staging/'+id
+   },
+   body:JSON.stringify({from:env.RESEND_FROM,to:[to],subject,text})
+  });
+ }catch{throw fault(503,'Staging email delivery is temporarily unavailable.');}
+ if(!response.ok)throw fault(503,'Resend could not deliver this staging email. Check the sender configuration.');
+}
+
+function database(env){
+ const stmt=(query,...values)=>env.DB.prepare(query).bind(...values);
+ return {
+  stmt,
+  get:(query,...values)=>stmt(query,...values).first(),
+  all:async(query,...values)=>(await stmt(query,...values).all()).results,
+  run:(query,...values)=>stmt(query,...values).run(),
+  batch:statements=>env.DB.batch(statements)
+ };
+}
+async function boundedJson(request){
+ if(!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type')||''))throw fault(415,'Send JSON.');
+ const reader=request.body?.getReader();
+ const decoder=new TextDecoder();
+ let total=0,text='';
+ try{
+  if(!reader)throw fault(400,'Send a JSON object.');
+  while(true){
+   const {done,value}=await reader.read();
+   if(done)break;
+   total+=value.byteLength;
+   if(total>256000){await reader.cancel();throw fault(413,'This request is too large.');}
+   text+=decoder.decode(value,{stream:true});
+  }
+  const value=JSON.parse(text+decoder.decode());
+  if(!value||typeof value!=='object'||Array.isArray(value))throw Error();
+  return value;
+ }catch(error){throw error.status?error:fault(400,'Send a valid JSON object.');}
+}
+async function rate(db,key,limit){
+ const name=await hash(key), window=Math.floor(Date.now()/(15*minute));
+ const row=await db.get(`INSERT INTO rate_limits VALUES (?,?,1)
+  ON CONFLICT(name,window) DO UPDATE SET count=count+1 RETURNING count`,name,window);
+ if(row.count>limit)throw fault(429,'Too many attempts. Try again in a few minutes.');
+}
+async function issueSession(db,user,prior){
+ const raw=random(32), expiry=7*24*60*60;
+ const statements=[db.stmt('INSERT INTO sessions SELECT ?,id,? FROM accounts WHERE id=? AND password_hash=?',
+  await hash(raw),Date.now()+expiry*1000,user.id,user.password_hash)];
+ if(prior)statements.unshift(db.stmt('DELETE FROM sessions WHERE proof=?',prior));
+ const results=await db.batch(statements);
+ if(!results.at(-1).meta.changes)throw fault(401,'Sign in with your current password.');
+ return json({account:accountView(user)},200,{'Set-Cookie':sessionCookie(raw,expiry)});
+}
+async function checkPassword(user,value){
+ const actual=await passwordHash(passwordOf(value),user?.salt||'staging-account-timing-salt');
+ return Boolean(user&&same(actual,user.password_hash));
+}
+async function inviteByToken(db,token){
+ if(!/^[a-f0-9]{64}$/.test(token||''))return null;
+ return db.get(`SELECT i.*,p.title,p.audience,a.name sender_name FROM email_invites i
+  JOIN projects p ON p.id=i.project AND p.owner=i.sender JOIN accounts a ON a.id=i.sender
+  WHERE i.proof=? AND i.sent=1 AND i.expires>? AND p.audience<>'Personal'`,await hash(token),Date.now());
+}
+async function codeStart(db,env,deliver,user,purpose,email){
+ if(!env.RESEND_API_KEY||!env.RESEND_FROM)throw fault(503,'Staging email delivery is awaiting Resend configuration.');
+ const id=random(24);
+ // Rejection sampling avoids favoring some six-digit codes.
+ const number=new Uint32Array(1);
+ do{crypto.getRandomValues(number);}while(number[0]>=4294000000);
+ const code=String(number[0]%1000000).padStart(6,'0'),expires=Date.now()+10*minute;
+ await db.run(`INSERT INTO auth_codes(id,account,purpose,email,proof,expires) VALUES (?,?,?,?,?,?)
+  ON CONFLICT(account,purpose) DO UPDATE SET id=excluded.id,email=excluded.email,proof=excluded.proof,expires=excluded.expires,attempts=0,claim=NULL`,
+  id,user.id,purpose,email,await proofFor(env,id,code),expires);
+ try{
+  await deliver(env,{id,to:email,subject:purpose==='reset'?'Reset your Netyarn staging password':'Verify your Netyarn staging email',
+   text:'Your Netyarn staging code is '+code+'. It expires in ten minutes.'});
+ }catch(error){await db.run('DELETE FROM auth_codes WHERE id=?',id);throw error;}
+ return {id,destination:email.replace(/^(.).*(@.*)$/,'$1•••$2')};
+}
+async function codeCheck(db,env,user,purpose,data){
+ const code=field(data.code,6,'verification code');
+ if(!/^\d{6}$/.test(code))throw fault(400,'Enter a six-digit code.');
+ const row=await db.get(`UPDATE auth_codes SET attempts=attempts+1
+  WHERE account=? AND purpose=? AND expires>? AND attempts<5 AND claim IS NULL AND (? IS NULL OR id=?)
+  RETURNING *`,user.id,purpose,Date.now(),data.challenge??null,data.challenge??null);
+ if(!row||!same(row.proof,await proofFor(env,row.id,code)))throw fault(400,'That code is incorrect or has expired.');
+ return row;
+}
+async function finishCode(db,row,change,values,revoke=false){
+ const claim=random(16);
+ const statements=[
+  db.stmt('UPDATE auth_codes SET claim=? WHERE id=? AND claim IS NULL AND expires>?',claim,row.id,Date.now()),
+  db.stmt(change+' AND EXISTS (SELECT 1 FROM auth_codes WHERE id=? AND claim=?)',...values,row.id,claim)
+ ];
+ if(revoke)statements.push(db.stmt('DELETE FROM sessions WHERE account=? AND EXISTS (SELECT 1 FROM auth_codes WHERE id=? AND claim=?)',row.account,row.id,claim));
+ statements.push(db.stmt('DELETE FROM auth_codes WHERE id=? AND claim=?',row.id,claim));
+ const [,updated]=await db.batch(statements);
+ if(!updated.meta.changes)throw fault(400,'That verification code has expired.');
+}
+
+async function publicProject(db,id){
+ return db.get(`SELECT p.* FROM projects p WHERE p.id=? AND p.audience='Public' AND
+  EXISTS (SELECT 1 FROM pages r WHERE r.project=p.id AND r.parent IS NULL)`,id);
+}
+async function projectAccess(db,id,user){
+ const project=await db.get(`SELECT p.*,m.role AS membership FROM projects p
+  LEFT JOIN members m ON m.project=p.id AND m.account=? WHERE p.id=?`,user.id,id);
+ if(!project)throw fault(404,'Project unavailable.');
+ const role=project.owner===user.id?'owner':project.membership;
+ if(!role&&!await publicProject(db,id))throw fault(404,'Project unavailable.');
+ return {project,role:role||'visitor',member:Boolean(role)};
+}
+async function projectPages(db,id){
+ return db.all(`SELECT p.*,a.name authorName,a.handle authorHandle,'published' status,1 version,0 hidden,
+  '' note FROM pages p JOIN accounts a ON a.id=p.author WHERE p.project=? ORDER BY p.created,p.id`,id);
+}
+async function publicRead(db,id,selected){
+ const project=await publicProject(db,id);
+ if(!project)throw fault(404,'This public story is unavailable.');
+ const pages=await projectPages(db,id), root=pages.find(page=>!page.parent);
+ const page=pages.find(page=>page.id===selected)||root;
+ if(!page)throw fault(404,'This public story is unavailable.');
+ const byId=new Map(pages.map(item=>[item.id,item])),path=[];
+ for(let cursor=page;cursor;cursor=byId.get(cursor.parent))path.unshift({id:cursor.id,title:cursor.title});
+ return {project:{id:project.id,title:project.title,kind:project.kind,summary:project.summary},
+  page,path,children:pages.filter(item=>item.parent===page.id),feedback:[],following:false,unavailable:Boolean(selected&&selected!==page.id)};
+}
+async function projectDetail(db,id,user){
+ const {project,role,member}=await projectAccess(db,id,user);
+ const pages=await projectPages(db,id);
+ const owner=role==='owner';
+ const emailInvitations=owner?await db.all(`SELECT id,email,role,expires FROM email_invites WHERE project=?
+  AND sent=1 AND accepted IS NULL AND expires>? ORDER BY expires DESC`,id,Date.now()):[];
+ const members=owner?await db.all(`SELECT a.name,a.handle,m.role FROM members m
+  JOIN accounts a ON a.id=m.account WHERE m.project=? ORDER BY a.handle`,id):[];
+ return {...project,role,member,staff:owner||role==='steward',pages,emailInvitations,members,communities:[],
+  drafts:[],critiques:[],editions:[],invitations:[],reports:[],decisions:[],chat:[],tags:[],emailPreferences:null};
+}
+async function sendProjectInvite(db,env,deliver,project,user,data){
+ if(project.audience==='Personal')throw fault(409,'Change the audience to Invite only or Public before inviting readers.');
+ if(!user.email_verified)throw fault(403,'Verify your own recovery email before sending an invitation.');
+ if(!env.RESEND_API_KEY||!env.RESEND_FROM)throw fault(503,'Staging email delivery is awaiting Resend configuration.');
+ const email=emailOf(data.email),role=choose(data.role,roles,'project role');
+ await rate(db,'invite-sender:'+user.id,8);
+ await rate(db,'invite-recipient:'+email,4);
+ const id=uid(),token=random(32);
+ await db.run('INSERT INTO email_invites(id,proof,project,sender,email,role,expires) VALUES (?,?,?,?,?,?,?)',
+  id,await hash(token),project.id,user.id,email,role,Date.now()+7*24*60*minute);
+ try{
+  await deliver(env,{id,to:email,subject:'You’re invited to a Netyarn staging project',
+   text:'Open your invitation within seven days and verify this address before joining.\n\n'+env.STAGING_ORIGIN+'/#shared/join/'+token});
+ }catch(error){await db.run('DELETE FROM email_invites WHERE id=? AND sent=0',id);throw error;}
+ await db.run('UPDATE email_invites SET sent=1 WHERE id=?',id);
+ return json({ok:true});
+}
+async function claimInvite(db,invite,user){
+ if(!user?.email_verified||user.email!==invite.email)throw fault(403,'Verify the email address that received this invitation.');
+ if(invite.accepted&&invite.accepted!==user.id)throw fault(404,'This invitation is unavailable.');
+ // Guard each statement against withdrawal, changed audience, or a concurrent claim.
+ const predicate=` FROM email_invites i JOIN projects p ON p.id=i.project
+  JOIN accounts a ON a.id=? AND a.email_verified=1 AND a.email=i.email
+  WHERE i.id=? AND i.expires>? AND i.sent=1 AND p.audience<>'Personal'`;
+ const now=Date.now();
+ const [claimed]=await db.batch([
+  db.stmt(`UPDATE email_invites SET accepted=? WHERE id=? AND (accepted IS NULL OR accepted=?)
+   AND EXISTS (SELECT 1 ${predicate})`,user.id,invite.id,user.id,user.id,invite.id,now),
+  db.stmt(`INSERT INTO members(project,account,role) SELECT i.project,?,i.role ${predicate}
+   AND i.accepted=? ON CONFLICT(project,account) DO NOTHING`,user.id,user.id,invite.id,now,user.id)
+ ]);
+ if(!claimed.meta.changes)throw fault(404,'This invitation is unavailable.');
+ return json({project:invite.project});
+}
+async function stageRequest(request,env,deliver){
+ const origin=new URL(request.url).origin;
+ const path=new URL(request.url).pathname;
+ if(!path.startsWith('/api/'))return env.ASSETS.fetch(request);
+ if(path==='/api/staging/health'&&request.method==='GET'){
+  await database(env).get('SELECT id FROM accounts LIMIT 1');
+  return json({environment:'staging',database:true,signupConfigured:Boolean(env.STAGING_SIGNUP_CODE),
+   emailConfigured:Boolean(env.RESEND_API_KEY&&env.RESEND_FROM&&env.CODE_SECRET)});
+ }
+ if(!path.startsWith('/api/shared/'))throw fault(501,'This integration is unavailable in staging.');
+ if(!['GET','POST'].includes(request.method))throw fault(405,'Method unavailable.');
+ const post=request.method==='POST';
+ if(post&&(request.headers.get('Origin')!==origin||request.headers.get('Sec-Fetch-Site')==='cross-site'))throw fault(403,'Open Netyarn from the staging address.');
+ const operation=path.slice('/api/shared/'.length);
+ const db=database(env);
+ const cookie=cookieOf(request), prior=cookie?await hash(cookie):null;
+ const user=prior?await db.get(`SELECT a.* FROM sessions s JOIN accounts a ON a.id=s.account
+  WHERE s.proof=? AND s.expires>?`,prior,Date.now()):null;
+ const ip=request.headers.get('CF-Connecting-IP')||'local';
+ if(operation==='session'&&!post)return json({account:user?accountView(user):null,environment:'staging'});
+ if(operation==='register'&&post){
+  const data=await boundedJson(request);
+  await rate(db,'register:'+ip,8);
+  const email=data.email?emailOf(data.email):null;
+  const invite=await inviteByToken(db,data.invite);
+  const approved=typeof data.stagingCode==='string'&&env.STAGING_SIGNUP_CODE&&same(data.stagingCode,env.STAGING_SIGNUP_CODE);
+  if(!approved&&(!invite||invite.accepted||!email||email!==invite.email))throw fault(403,'Use the staging sign-up code or register from your project invitation with the invited email.');
+  const account={id:uid(),handle:handleOf(data.handle),name:field(data.name,80,'pen name')};
+  const salt=random(16),secret=await passwordHash(passwordOf(data.password),salt),name=field(data.realName,160,'real name');
+  const result=await db.run('INSERT INTO accounts VALUES (?,?,?,?,?,?,?,0) ON CONFLICT(handle) DO NOTHING',
+   account.id,account.handle,account.name,name,salt,secret,email);
+  if(!result.meta.changes)throw fault(409,'That handle is unavailable.');
+  return issueSession(db,{...account,password_hash:secret},prior);
+ }
+ if(operation==='login'&&post){
+  const data=await boundedJson(request),handle=handleOf(data.handle);
+  await rate(db,'login-ip:'+ip,45);
+  await rate(db,'login-account:'+handle,15);
+  const account=await db.get('SELECT * FROM accounts WHERE handle=?',handle);
+  if(!await checkPassword(account,data.password))throw fault(401,'The handle or password is incorrect.');
+  return issueSession(db,account,prior);
+ }
+ if(operation==='logout'&&post){
+  if(prior)await db.run('DELETE FROM sessions WHERE proof=?',prior);
+  return json({ok:true},200,{'Set-Cookie':sessionCookie('',0)});
+ }
+ if(['auth-forgot','auth-reset'].includes(operation)&&post){
+  const data=await boundedJson(request),handle=handleOf(data.handle);
+  await rate(db,operation+':'+ip,18);
+  await rate(db,operation+':'+handle,8);
+  const owner=await db.get('SELECT id,email FROM accounts WHERE handle=? AND email_verified=1',handle);
+  if(operation==='auth-forgot'){
+   if(owner)try{await codeStart(db,env,deliver,owner,'reset',owner.email);}catch(error){if(error.status!==503)throw error;}
+   return json({ok:true});
+  }
+  if(!owner)throw fault(400,'That code is incorrect or has expired.');
+  const row=await codeCheck(db,env,owner,'reset',data),salt=random(16);
+  await finishCode(db,row,'UPDATE accounts SET salt=?,password_hash=? WHERE id=? AND email=? AND email_verified=1',
+   [salt,await passwordHash(passwordOf(data.password),salt),owner.id,row.email],true);
+  return json({ok:true});
+ }
+ const join=/^email-join\/([a-f0-9]{64})$/.exec(operation);
+ if(join){
+  const invite=await inviteByToken(db,join[1]);
+  if(!invite||(invite.accepted&&invite.accepted!==user?.id))throw fault(404,'This invitation has expired or is unavailable.');
+  if(post){
+   if(!user)throw fault(401,'Sign in before accepting.');
+   return claimInvite(db,invite,user);
+  }
+  const emailMatches=Boolean(user?.email_verified&&user.email===invite.email);
+  return json({title:emailMatches?invite.title:null,role:invite.role,sender:invite.sender_name,emailMatches,
+   accepted:invite.accepted===user?.id,emailHint:invite.email.replace(/^(.).*(@.*)$/,'$1•••$2')});
+ }
+ const read=/^public-story\/([a-f0-9-]{36})(?:\/([a-f0-9-]{36}))?$/.exec(operation);
+ if(read&&!post)return json(await publicRead(db,read[1],read[2]));
+ if(operation==='discover'&&!post){
+  const projects=await db.all(`SELECT p.id,p.title,p.kind,p.summary,a.name authorName,a.handle FROM projects p
+   JOIN accounts a ON a.id=p.owner WHERE p.audience='Public'
+   AND EXISTS(SELECT 1 FROM pages r WHERE r.project=p.id AND r.parent IS NULL) ORDER BY p.created DESC LIMIT 100`);
+  return json({projects:projects.map(project=>({...project,tags:[],followed:false,storyFollowed:false})),writers:[],authors:[]});
+ }
+ if(!user)throw fault(401,'Sign in to your staging account.');
+ if(operation==='auth-security'&&!post)return json({email:user.email||'',verified:Boolean(user.email_verified),method:'',phone:''});
+ if(operation==='auth-email-start'&&post){
+  const data=await boundedJson(request);
+  await rate(db,'verify-email:'+user.id,6);
+  const email=emailOf(data.email);
+  await rate(db,'verify-destination:'+email,4);
+  if(!await checkPassword(user,data.password))throw fault(401,'The current password is incorrect.');
+  return json(await codeStart(db,env,deliver,user,'email',email));
+ }
+ if(operation==='auth-email-confirm'&&post){
+  await rate(db,'verify-code:'+user.id,20);
+  const data=await boundedJson(request);
+  if(!/^[a-f0-9]{48}$/.test(data.challenge||''))throw fault(400,'Start email verification again.');
+  const row=await codeCheck(db,env,user,'email',data);
+  await finishCode(db,row,'UPDATE accounts SET email=?,email_verified=1 WHERE id=?',[row.email,user.id]);
+  return json({ok:true});
+ }
+ if(operation==='profile'&&!post)return json({account:accountView(user),tags:[],avatar:null});
+ if(operation==='profile'&&post){
+  const data=await boundedJson(request),name=field(data.name,80,'pen name');
+  await db.run('UPDATE accounts SET name=? WHERE id=?',name,user.id);
+  return json({account:accountView({...user,name})});
+ }
+ if(operation==='email-preferences'&&!post)return json({verified:Boolean(user.email_verified),events:{}});
+ if(operation==='community'&&!post)return json({spaces:[]});
+ if(operation==='projects'&&!post){
+  const projects=await db.all(`SELECT p.*,CASE WHEN p.owner=? THEN 'owner' ELSE m.role END role FROM projects p
+   LEFT JOIN members m ON m.project=p.id AND m.account=? WHERE p.owner=? OR m.account IS NOT NULL ORDER BY p.created DESC`,user.id,user.id,user.id);
+  return json({projects,invitations:[]});
+ }
+ if(operation==='projects'&&post){
+  const data=await boundedJson(request);
+  await rate(db,'new-project:'+user.id,15);
+  if(data.start==='blank')throw fault(501,'Start from a seed to test a staging invitation.');
+  const id=uid(),now=Date.now();
+  await db.batch([
+   db.stmt('INSERT INTO projects VALUES (?,?,?,?,?,?,?)',id,user.id,field(data.title,180,'title'),
+    choose(data.kind,['Branching story','Draft workshop','Picture book'],'format'),choose(data.audience,audiences,'audience'),
+    field(data.summary??'',2000,'summary',true),now),
+   db.stmt('INSERT INTO pages VALUES (?,?,?,NULL,?,?,?)',uid(),id,user.id,field(data.seedTitle,180,'seed title'),field(data.seed,60000,'seed'),now)
+  ]);
+  return json({id},201);
+ }
+ const target=/^project\/([a-f0-9-]{36})(?:\/([a-z-]+))?$/.exec(operation);
+ if(target){
+  const [,id,action]=target;
+  if(!post&&!action)return json({project:await projectDetail(db,id,user)});
+  if(post&&['email-invite','withdraw-email-invite','settings'].includes(action)){
+   const {project,role}=await projectAccess(db,id,user);
+   if(role!=='owner')throw fault(403,'The project owner manages invitations and audience.');
+   const data=await boundedJson(request);
+   if(action==='email-invite')return sendProjectInvite(db,env,deliver,project,user,data);
+   if(action==='withdraw-email-invite')await db.run('DELETE FROM email_invites WHERE project=? AND id=? AND accepted IS NULL',id,field(data.id,36,'invitation'));
+   if(action==='settings'){
+    const audience=choose(data.audience,audiences,'audience');
+    const [updated]=await db.batch([
+     db.stmt(`UPDATE projects SET audience=? WHERE id=? AND (?<>'Personal' OR
+      NOT EXISTS (SELECT 1 FROM members WHERE project=?))`,audience,id,audience,id),
+     db.stmt(`DELETE FROM email_invites WHERE project=? AND accepted IS NULL AND
+      EXISTS (SELECT 1 FROM projects WHERE id=? AND audience='Personal')`,id,id)
+    ]);
+    if(!updated.meta.changes)throw fault(409,'Remove members before changing to Personal.');
+   }
+   return json({ok:true});
+  }
+ }
+ throw fault(501,'This feature is outside the staging account and invitation pilot.');
+}
+export function createStagingWorker(deliver=sendResend){
+ return {async fetch(request,env){
+  try{return await stageRequest(request,env,deliver);}
+  catch(error){
+   if(!error.status)console.error('Staging request failed',new URL(request.url).pathname.split('/').slice(0,4).join('/'),error.name);
+   return json({error:error.status?error.message:'The staging service could not complete the request.'},error.status||500);
+  }
+ }, async scheduled(_event,env){
+  const db=database(env), now=Date.now();
+  await db.batch([
+   db.stmt('DELETE FROM sessions WHERE expires<=?',now),
+   db.stmt('DELETE FROM auth_codes WHERE expires<=?',now),
+   db.stmt('DELETE FROM email_invites WHERE expires<=?',now),
+   db.stmt('DELETE FROM rate_limits WHERE window<?',Math.floor(now/(15*minute))-2)
+  ]);
+ }};
+}
+export default createStagingWorker();

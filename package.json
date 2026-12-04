@@ -7,13 +7,17 @@
   },
   "scripts": {
     "start": "node serve-local.cjs",
-    "test": "node --test shared-api.test.cjs collaboration-browser.test.cjs",
+    "test": "node --test shared-api.test.cjs collaboration-browser.test.cjs staging-worker.test.mjs",
     "test:api": "node --test shared-api.test.cjs",
     "preview:check": "wrangler deploy --dry-run",
     "preview:dev": "wrangler dev --local",
-    "preview:deploy": "wrangler deploy"
+    "preview:deploy": "wrangler deploy",
+    "staging:check": "wrangler deploy --dry-run --config wrangler.staging.jsonc",
+    "staging:migrate": "wrangler d1 migrations apply netyarn-staging --remote --config wrangler.staging.jsonc",
+    "staging:deploy": "wrangler deploy --config wrangler.staging.jsonc"
   },
   "devDependencies": {
+    "miniflare": "5.20261201.0-beta",
     "wrangler": "4.171.0"
   }
 }

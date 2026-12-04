@@ -1,0 +1,78 @@
+'use strict';
+
+function stagingHeader(){
+ sharedNavigation.innerHTML=(sharedAccount?sharedAction('#shared','Workshop','git-fork',''):'')+
+  sharedAction('#shared/explore','Explore','compass','');
+ for(const node of sharedHeaderNodes)if(node)node.hidden=true;
+ inboxEnvelope.hidden=true;
+ sharedBell.hidden=true;
+ sharedProfileShortcut.hidden=!sharedAccount;
+ if(sharedAccount)sharedProfileShortcut.innerHTML=messengerAvatar(sharedAccount);
+ $('.brand').href=sharedAccount?'#shared':'#shared/explore';
+}
+function stagingShell(title,body){
+ return sharedShell(title,'Accounts and invitations pilot',
+  '<p class="note">Staging uses a separate database. Use test projects and approved testers.</p>'+body);
+}
+function stagingProfile(data,security){
+ return stagingShell('Account','<section class="panel"><h2>'+esc(data.account.name)+'</h2><p>@'+esc(data.account.handle)+'</p>'+
+  '<form data-shared-form="profile"><label>Pen name<input name="name" required maxlength="80" value="'+esc(data.account.name)+'"></label>'+
+  sharedButton('Save pen name')+'</form></section>'+
+  '<section class="panel account-security-panel"><h2>'+iconLabel('shield-check','Recovery email')+'</h2><p>'+esc(security.email||'No recovery email added')+
+  (security.verified?' · Verified':'')+'</p>'+authSwitch('email-start',security.verified?'Change email':security.email?'Verify email':'Add email')+
+  '</section><form class="actions" data-shared-form="logout">'+sharedButton('Sign out','log-out','button')+'</form>');
+}
+function stagingProject(project,section){
+ const audience='<section class="panel"><h2>Audience</h2><form data-shared-form="settings" data-project="'+project.id+'">'+
+  sharedAudienceControls([],project.audience)+sharedButton('Save audience')+'</form></section>';
+ const members='<section class="panel"><h2>Members</h2>'+
+  (project.members.map(member=>'<p>'+sharedIdentity(member.name,member.handle)+' · '+esc(member.role)+'</p>').join('')||'<p>No accepted members yet.</p>')+'</section>';
+ const read=project.pages.map(page=>'<article class="panel"><h2>'+esc(page.title)+'</h2><p>'+sharedIdentity(page.authorName,page.authorHandle)+'</p>'+
+  sharedManuscript(page,'stage-project')+'</article>').join('');
+ return stagingShell(project.title,'<div class="actions">'+sharedAction('#shared','All projects','chevron-left')+
+  sharedAction(sharedPath(project.id),'Read project','book-open')+
+  (project.role==='owner'?sharedAction(sharedPath(project.id,'access'),'Access & invitations','mail'):'')+
+  (project.audience==='Public'?sharedAction(publicStoryHref(project.id),'Guest reader','external-link'):'')+'</div>'+
+  (section==='access'&&project.role==='owner'?'<div class="shared-cards">'+audience+emailProjectInvitationPanel(project)+members+'</div>':read));
+}
+function stagingCreate(){
+ return stagingShell('New project','<section class="panel"><form data-shared-form="project">'+sharedAppearsAs()+
+  '<input type="hidden" name="start" value="seed"><label>Working title<input name="title" required maxlength="180"></label>'+
+  sharedAudienceControls([],'Invite only')+list('Format','kind',['Branching story','Draft workshop','Picture book'])+
+  area('Summary','summary','',false)+'<label>Seed title<input name="seedTitle" required maxlength="180"></label>'+
+  '<label>Seed text<textarea name="seed" required maxlength="60000"></textarea></label>'+sharedButton('Create project','plus')+'</form></section>');
+}
+function stagingExplore(data){
+ return stagingShell('Explore',resumePublicReading(data.projects.length?data.projects:[publicReadingSample])+
+  '<div class="shared-cards">'+(data.projects.length?data.projects.map(project=>'<article class="panel"><h2>'+esc(project.title)+'</h2><p>'+esc(project.summary)+'</p>'+
+   sharedAction(publicStoryHref(project.id),'Read story','book-open')+'</article>').join(''):
+   '<section class="panel"><h2>The Lighthouse Letters</h2>'+sharedAction(publicStoryHref(publicReadingSample.id),'Read sample story','book-open')+'</section>')+'</div>');
+}
+async function renderStaging(view,current,section,id,tab){
+ if(section==='read'){await openPublicStory(view,current,id,tab);return;}
+ if(section==='join'){await openEmailInvitation(view,current,id);return;}
+ if(!sharedAccount&&section!=='explore'){
+  view.innerHTML=stagingShell('Netyarn staging',sharedAuthenticationForm()+sharedAction('#shared/explore','Explore stories','compass'));
+  gateAccountAuth();return;
+ }
+ view.innerHTML='<p role="status">Opening staging…</p>';
+ try{
+  let html;
+  if(section==='explore')html=stagingExplore(await sharedRequest('discover'));
+  else if(section==='profile'){
+   const [data,security]=await Promise.all([sharedRequest('profile'),sharedRequest('auth-security')]);
+   profileSecurity=security;
+   html=stagingProfile(data,security);
+  }else if(section==='new')html=stagingCreate();
+  else if(section==='project')html=stagingProject((await sharedRequest('project/'+encodeURIComponent(id))).project,tab);
+  else{
+   const {projects}=await sharedRequest('projects');
+   html=stagingShell('Workshop','<div class="actions">'+sharedAction('#shared/new','New project','plus','button primary')+
+    sharedAction('#shared/profile','Account','user')+'</div><div class="shared-cards">'+(projects.map(project=>'<article class="panel"><h2>'+esc(project.title)+'</h2><p>'+
+     esc(project.audience)+' · '+esc(project.role)+'</p>'+sharedAction(sharedPath(project.id),'Open project','book-open')+'</article>').join('')||'<p>No staging projects yet.</p>')+'</div>');
+  }
+  if(current===sharedRenderId)view.innerHTML=html;
+ }catch(error){
+  if(current===sharedRenderId)view.innerHTML=stagingShell('Staging request unavailable','<p class="note" role="alert">'+esc(error.message)+'</p>'+sharedAction('#shared','Back to Workshop','chevron-left'));
+ }
+}

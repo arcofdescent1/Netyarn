@@ -24,3 +24,4 @@ jobs:
           test -x "$NETYARN_QA_CHROME"
           npm test
       - run: npm run preview:check
+      - run: npm run staging:check

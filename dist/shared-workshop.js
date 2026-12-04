@@ -1,5 +1,6 @@
 'use strict';
 
+let sharedStaging=false;
 let sharedAccount=null, sharedReady=false, sharedError='', sharedRenderId=0;
 let sharedServiceMissing=false;
 const sharedRoot='#shared';
@@ -23,6 +24,7 @@ async function sharedRequest(endpoint,data){
  return result;
 }
 function sharedHeader(){
+ if(sharedStaging){stagingHeader();return;}
  updateInboxEnvelope();
  const active=!!sharedAccount&&isSharedLocation();
  const guest=!sharedAccount&&['explore','read','join'].includes(sharedArgs()[0]);
@@ -619,6 +621,7 @@ render=function(){
   $('#view').innerHTML='<p role="status" class="muted">Checking your session…</p>';
   return;
  }
+ if(sharedStaging&&!isSharedLocation())history.replaceState(null,'',sharedAccount?'#shared':'#shared/explore');
  if(sharedAccount&&!isSharedLocation()&&routeFromHash()==='inbox')history.replaceState(null,'','#shared/inbox');
  if(!sharedServiceMissing&&location.hash==='#explore')history.replaceState(null,'','#shared/explore');
  if(typeof sharedMapBeforeRoute==='function')sharedMapBeforeRoute();
@@ -668,6 +671,7 @@ render=function(){
  $('#hero').hidden=true;$('#workspace').hidden=true;$('#breadcrumbs').hidden=true;
  const current=++sharedRenderId, view=$('#view');
  const [section,id,tab,item,revision]=sharedArgs();
+ if(sharedStaging){void renderStaging(view,current,section,id,tab);return;}
  if(section==='read'){void openPublicStory(view,current,id,tab,item);return;}
  if(section==='join'){void openEmailInvitation(view,current,id);return;}
  if(section==='edition'){
@@ -738,6 +742,7 @@ async function sharedSubmit(form,submitter){
  if(operation.startsWith('auth-'))return submitAccountSecurity(operation,values);
  if(['email-preferences','email-invite','project-email-invite','withdraw-email-invite','accept-email-invitation'].includes(operation))return submitAccountMail(form,operation,values);
  if(operation==='register'||operation==='login'){
+  if(sharedStaging&&operation==='register'&&sharedArgs()[0]==='join')values.invite=sharedArgs()[1];
   const modal=authModalState,result=await sharedRequest(operation,values);
   if(modal!==authModalState||modal.route!==location.hash){
    if(result.account){sharedAccount=result.account;render();}
@@ -837,7 +842,7 @@ document.addEventListener('submit',async event=>{
  finally{buttons.forEach(button=>button.disabled=false);}
 });
 render();
-sharedRequest('session').then(data=>{sharedAccount=data.account;}).catch(error=>{
+sharedRequest('session').then(data=>{sharedAccount=data.account;sharedStaging=data.environment==='staging';}).catch(error=>{
  sharedServiceMissing=error.status===404;
  if(!sharedServiceMissing)sharedError='The shared service is unavailable. The browser demo is still available.';
 }).finally(()=>{sharedReady=true;render();});

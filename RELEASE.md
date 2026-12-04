@@ -9,6 +9,15 @@
 3. On GitHub, run **Deploy static preview** from `main`. The workflow validates the bundle before deploying. Confirm that the landing page, Explore, browser-local Studio, and sample story map load on the deployment URL.
 4. In Cloudflare, use Worker version history to restore the previous preview version if a release fails.
 
+## Shared staging pilot
+
+[Netyarn staging](https://netyarn-staging.dseppi.workers.dev/) runs a separate Worker and D1 database. It supports signup with a staging code or a project invitation, password sign-in, recovery email verification and reset, seeded projects, guest reading, and verified acceptance of email invitations. It uses the shared frontend components in a reduced navigation for the pilot. Studio, full collaboration, two-factor enrollment, and activity email preferences remain in the local implementation.
+
+1. Set a strong `STAGING_SIGNUP_CODE` for approved testers and a separate random `CODE_SECRET` for verification codes. Both are Cloudflare Worker secrets. The sign-up code is needed for initial accounts only. Invitees can register with their invited email address and invitation link.
+2. Verify a staging sending subdomain in Resend. Set `RESEND_API_KEY` to a sending-only key for that domain and `RESEND_FROM` to the verified sender address in **netyarn-staging → Settings → Variables and Secrets**. Keep the key out of Git and chat. [Verified Resend domains](https://resend.com/docs/dashboard/domains/introduction)
+3. Check [staging health](https://netyarn-staging.dseppi.workers.dev/api/staging/health). `emailConfigured: true` confirms the secrets are present. Verify real delivery by opening a verification message and a project invitation in separate inboxes. Use an invitation-only seeded project and confirm the recipient cannot open it before accepting.
+4. For changes, run `npm test` and `npm run staging:check`, review the staging database migration, then run `npm run staging:migrate` and `npm run staging:deploy`. Keep staging test data separate from member data.
+
 ## Shared production release
 
 The Node loopback server is the development implementation. It depends on local SQLite, local files, background timers, and native processes. The static Worker configuration does not run that server. Keep production traffic and real member data off the preview.
