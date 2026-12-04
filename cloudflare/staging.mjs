@@ -394,10 +394,11 @@ async function stageRequest(request,env,deliver){
   const [,id,action]=target;
   if(post&&action==='studio-ai'){
    const access=await projectAccess(db,id,user);
-   return json(await runHostedStudioAi({env,db,...access,user,data:await boundedJson(request),limit:async()=>{
+   const result=await runHostedStudioAi({env,db,...access,user,data:await boundedJson(request),signal:request.signal,limit:async()=>{
     await rate(db,'studio-ai:user:'+user.id,3);
     await rate(db,'studio-ai:site',8);
-   }}));
+   }});
+   return result instanceof Response?result:json(result);
   }
   if(!post&&!action)return json({project:await projectDetail(db,id,user)});
   if(post&&['draft','checkpoint','restore-draft','submit','review','critique','rate'].includes(action)){

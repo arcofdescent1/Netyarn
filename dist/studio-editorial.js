@@ -22,9 +22,16 @@ function editorialSourceMarkup(evidence){
  return '<details class="studio-finding-source"><summary>'+iconLabel('book-open','View source passage')+
   ' <small>'+esc(title)+'</small></summary><blockquote>'+snippet+'</blockquote></details>';
 }
+function editorialProgressMarkup(report){
+ const progress=report.progress;
+ if(!progress)return '<p role="status">'+(report.preparing?'Preparing the branch check…':'Checking '+esc(editorialModes[editorialState().mode].toLowerCase())+'…')+'</p>';
+ const {completed,total}=progress;
+ return '<p role="status">'+completed+' of '+total+' batches checked'+(completed<total?' · Checking batch '+(completed+1):'')+
+  '</p><progress aria-label="Branch continuity batches checked" value="'+completed+'" max="'+total+'"></progress>';
+}
 function editorialResultMarkup(inReview){
  const checks=editorialState(),report=checks.reports[checks.mode];
- if(checks.request)return '<p role="status">Checking '+esc(editorialModes[checks.mode].toLowerCase())+'…</p>'+
+ if(checks.request)return '<div data-editorial-progress>'+editorialProgressMarkup(report)+'</div>'+
   editorialButton('editorial-cancel','Cancel check');
  if(!report)return '';
  const active=report.findings.filter(finding=>!finding.decision);
@@ -46,7 +53,9 @@ function refreshEditorialChecks(){
  for(const target of [studioGet('[data-editorial-results]'),dialog.querySelector('[data-editorial-results]')]){
   if(!target)continue;
   const inReview=target.closest('dialog')===dialog;
-  target.innerHTML=editorialResultMarkup(inReview);
+  const progress=target.querySelector('[data-editorial-progress]');
+  if(progress&&editorialState().request)progress.innerHTML=editorialProgressMarkup(editorialState().reports[editorialState().mode]);
+  else target.innerHTML=editorialResultMarkup(inReview);
   for(const button of target.parentElement.querySelectorAll('[data-action="editorial-run"]')){
    button.disabled=Boolean(editorialState().request);
    button.setAttribute('aria-pressed',String(button.dataset.id===editorialState().mode));
@@ -84,7 +93,7 @@ function editorialFindings(raw,excerpt,offset,sources,mode){
    const source=matches.find(source=>source.ref===item.source)||(matches.length===1?matches[0]:null);
    if(!source)return [];
    const at=source.text.indexOf(item.sourceQuote),start=Math.max(0,at-180),end=at+item.sourceQuote.length+180;
-   evidence={title:source.title,quote:item.sourceQuote,text:source.text.slice(start,end),
+   evidence={title:source.title,page:source.page,quote:item.sourceQuote,text:source.text.slice(start,end),
     before:source.before||start>0,after:source.after||end<source.text.length};
   }
   const replacement=typeof item.replacement==='string'&&item.replacement.trim()&&item.replacement.length<=380&&item.replacement!==item.quote?item.replacement:null;
@@ -92,6 +101,47 @@ function editorialFindings(raw,excerpt,offset,sources,mode){
   seen.add(at+':'+item.quote);
   return [{id:seen.size,at:offset+at,quote:item.quote,note:(item.note.trim().match(/^[\s\S]*?[.!?](?=\s|$)/)?.[0]||item.note.trim()).slice(0,360),evidence,replacement}];
  });
+}
+async function streamEditorialContinuity(response,report,excerpt,request,session){
+ const reader=response.body.getReader(),decoder=new TextDecoder(),seen=new Set();
+ let buffer='',done=false;
+ try{
+  while(!done){
+   const chunk=await reader.read();
+   request.signal.throwIfAborted();
+   if(studioSession!==session)throw Error('The Studio session changed.');
+   done=chunk.done;
+   buffer+=decoder.decode(chunk.value,{stream:!done});
+   const lines=buffer.split('\n');
+   buffer=lines.pop();
+   for(const line of lines){
+    const event=JSON.parse(line);
+    if(event.type==='start'&&!report.progress&&Number.isInteger(event.total)&&event.total>0){
+     report.progress={completed:0,total:event.total};
+     report.scope+=event.branchCount?' · all '+event.branchCount+' published '+(event.branchCount===1?'page':'pages')+
+      ' on this branch':' · no earlier pages on this branch';
+    }else if(event.type==='batch'&&report.progress&&event.completed===report.progress.completed+1&&event.completed<=report.progress.total){
+     const sources=[{ref:'DRAFT',title:'Elsewhere in this draft',text:excerpt},...event.sources];
+     for(const finding of editorialFindings(event.findings,excerpt,0,sources,'continuity')){
+      const {evidence}=finding;
+      const key=JSON.stringify([finding.at,finding.quote,evidence.page||evidence.title,evidence.quote]);
+      if(seen.has(key))continue;
+      seen.add(key);
+      report.findings.push({...finding,id:report.findings.length+1});
+     }
+     report.progress.completed=event.completed;
+     report.generated=true;
+    }else if(event.type==='error')throw Error(event.message);
+    else throw Error('The continuity check returned an unexpected response.');
+    refreshEditorialChecks();
+   }
+  }
+  if(buffer||!report.progress||report.progress.completed!==report.progress.total)throw Error('The continuity check ended before the branch was fully checked.');
+  if(report.progress.total>1)report.scope+=' · '+report.progress.total+' batches';
+ }finally{
+  if(!done)await reader.cancel().catch(()=>{});
+  reader.releaseLock();
+ }
 }
 async function runEditorialCheck(mode){
  if(!Object.hasOwn(editorialModes,mode))return;
@@ -104,7 +154,7 @@ async function runEditorialCheck(mode){
  const hosted=canUseHostedStudioAi(),maxLength=hosted&&mode==='continuity'?60000:9000;
  const excerpt=whole.slice(0,maxLength);
  const report={body,findings:[],scope:(useSelection?'Selected passage':'Current draft')+
-  (whole.length>excerpt.length?' · first '+maxLength.toLocaleString('en-US')+' characters':'')};
+  (whole.length>excerpt.length?' · first '+maxLength.toLocaleString('en-US')+' characters':''),preparing:hosted&&mode==='continuity'};
  checks.mode=mode;checks.reports[mode]=report;
  if(!excerpt.trim()){report.message='Write a passage before running this check.';refreshEditorialChecks();return;}
  if(!hosted&&!hasLocalBridge()){
@@ -121,8 +171,13 @@ async function runEditorialCheck(mode){
    const remote=session.shared;
    const response=await fetch('/api/shared/project/'+encodeURIComponent(remote.project.id)+'/studio-ai',{
     method:'POST',headers:{'Content-Type':'application/json'},signal:request.signal,
-    body:JSON.stringify({editorialMode:mode,draft:excerpt,draftId:remote.id,parent:remote.parent,revisionOf:remote.revisionOf})
+    body:JSON.stringify({editorialMode:mode,draft:excerpt,draftId:remote.id,parent:remote.parent,revisionOf:remote.revisionOf,
+     ...(mode==='continuity'?{stream:true}:{})})
    });
+   if(response.ok&&mode==='continuity'&&response.headers.get('Content-Type')?.startsWith('application/x-ndjson')){
+    await streamEditorialContinuity(response,report,excerpt,request,session);
+    return;
+   }
    const output=await response.json();
    if(!response.ok||!Array.isArray(output.findings))throw Error(output.error||'Qwen did not return a complete check.');
    if(mode==='continuity')report.scope+=output.branchCount?
@@ -153,6 +208,10 @@ async function runEditorialCheck(mode){
   report.generated=true;
  }catch(error){
   report.message=request.signal.aborted?'Check canceled.':error.message;
+  if(report.progress&&report.progress.completed<report.progress.total){
+   const {completed,total}=report.progress;
+   report.message+=' '+completed+' of '+total+' batches checked.'+(report.findings.length?' Findings from completed batches are available below.':'');
+  }
  }finally{
   if(checks.request===request){checks.request=null;if(studioSession===session&&studioDialog.open)refreshEditorialChecks();}
  }

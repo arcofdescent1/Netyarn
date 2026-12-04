@@ -58,7 +58,8 @@ for(const environment of ['staging','production'])test(environment+' registratio
     assert.ok(next.startsWith('__Host-netyarn_'+environment+'='));
     cookie=next.split(';')[0];
    }
-   const payload=await response.json();
+   const payload=response.headers.get('Content-Type')?.startsWith('application/x-ndjson')?
+    (await response.text()).trim().split('\n').map(line=>JSON.parse(line)):await response.json();
    assert.equal(response.status,status,operation+' '+JSON.stringify(payload));
    return payload;
   };
@@ -124,9 +125,13 @@ for(const environment of ['staging','production'])test(environment+' registratio
  assert.equal(ai.message.content,'A test suggestion.');
  assert.deepEqual(ai.sources,[{ref:'B1',title:'Opening'}]);
  await relogin(route+'/studio-ai',{...aiRequest,includeBranch:false});
- const editorial={draftId:draft.id,draft:aiRequest.draft,editorialMode:'continuity',includeBranch:false};
+ const editorial={draftId:draft.id,draft:aiRequest.draft,editorialMode:'continuity',includeBranch:false,stream:true};
  await owner(route+'/studio-ai',editorial,404);
- const checked=await relogin(route+'/studio-ai',editorial);
+ const [started,checked,...unexpected]=await relogin(route+'/studio-ai',editorial);
+ assert.deepEqual(started,{type:'start',total:1,branchCount:1});
+ assert.equal(checked.type,'batch');
+ assert.equal(checked.completed,1);
+ assert.deepEqual(unexpected,[]);
  assert.deepEqual(checked.findings,[{quote:editorial.draft,note:'The accounts conflict.',replacement:'',source:'B1',sourceQuote:'Private test manuscript.'}]);
  assert.equal(checked.sources[0].title,'Opening · Revision 1');
  const calls=(await db.prepare('SELECT model,params FROM test_ai ORDER BY rowid').all()).results;
