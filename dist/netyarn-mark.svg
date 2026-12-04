@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 2 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">Netyarn — Woven Ember</title>
+  <desc id="desc">A forest-green yarn ball with interwoven sage and mint strands.</desc>
+  <defs>
+    <clipPath id="ball"><circle cx="128" cy="130" r="83"/></clipPath>
+    <linearGradient id="yarn" x1="47" y1="49" x2="211" y2="213" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#D7EBDB"/>
+      <stop offset="1" stop-color="#A9DCBC"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="130" r="95" fill="#245B47"/>
+  <g clip-path="url(#ball)">
+    <g transform="rotate(45 128 130)" fill="none" stroke="url(#yarn)" stroke-width="13">
+      <path d="M17 58h104M17 79h104M17 100h104M17 121h104"/>
+      <path d="M137 22v100m21-100v100m21-100v100m21-100v100"/>
+      <path d="M56 139v101m21-101v101m21-101v101m21-101v101"/>
+      <path d="M136 139h103m-103 21h103m-103 21h103m-103 21h103"/>
+    </g>
+  </g>
+</svg>

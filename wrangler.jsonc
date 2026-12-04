@@ -1,0 +1,8 @@
+{
+  "name": "netyarn-preview",
+  "compatibility_date": "2026-05-22",
+  "assets": {
+    "directory": "./dist"
+  },
+  "workers_dev": true
+}
