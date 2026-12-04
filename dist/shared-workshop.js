@@ -1,5 +1,6 @@
 'use strict';
 
+let hostedStudioAiEnabled=false;
 let sharedStaging=false,sharedProduction=false,sharedEmailVerified=false;
 let sharedAccount=null, sharedReady=false, sharedError='', sharedRenderId=0;
 let sharedServiceMissing=false;
@@ -846,7 +847,7 @@ document.addEventListener('submit',async event=>{
  finally{buttons.forEach(button=>button.disabled=false);}
 });
 render();
-sharedRequest('session').then(data=>{sharedAccount=data.account;sharedProduction=data.environment==='production';sharedStaging=sharedProduction||data.environment==='staging';sharedEmailVerified=Boolean(data.emailVerified);}).catch(error=>{
+sharedRequest('session').then(data=>{sharedAccount=data.account;hostedStudioAiEnabled=Boolean(data.studioAi);sharedProduction=data.environment==='production';sharedStaging=sharedProduction||data.environment==='staging';sharedEmailVerified=Boolean(data.emailVerified);}).catch(error=>{
  sharedServiceMissing=error.status===404;
  if(!sharedServiceMissing)sharedError='The shared service is unavailable. The browser demo is still available.';
 }).finally(()=>{sharedReady=true;render();});

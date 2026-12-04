@@ -22,7 +22,9 @@
 
 Hosted projects use the shared Writing Studio and Story Map on the same account and project. Drafts are private to their author and each save checks the current project role and draft version. Named checkpoints include draft fields and illustrations. A restore saves the previous draft first. Project owners and stewards review submitted branches before they appear on the published map. On-host tests can use `node collaboration-browser.test.cjs --hosted-studio` with the ignored staging signup-code file.
 
-Use the local server for Qwen, private transcription, and native manuscript conversion. Those services remain separate from the hosted editor.
+The hosted Studio writing tools use the unfine-tuned Qwen 3.8 27B instruction model through Cloudflare Workers AI. An explicit run sends the selected text or bounded draft excerpt, the brief, and optionally the story opening and recent published pages on the selected branch. Cloudflare receives no other draft records, private notes, or research attachments through this route. Project and draft access are checked before inference. The Worker limits requests per account and deployment, and returns quota errors without blocking writing or autosave. Use `node collaboration-browser.test.cjs --hosted-ai` to run the live staging Studio and Qwen smoke test.
+
+Use the local server for local Qwen, private transcription, and native manuscript conversion.
 
 [Production Worker](https://netyarn-production.dseppi.workers.dev/) serves the hosted Workshop against the dedicated `netyarn-production` database. Signup requires an email address and sends a confirmation automatically. The Workshop requires email verification. Password reset accepts a single-use code and revokes existing sessions. [Production health](https://netyarn-production.dseppi.workers.dev/api/production/health) checks its database and email bindings. The preview and staging remain separately addressable.
 

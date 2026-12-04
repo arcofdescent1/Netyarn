@@ -1,4 +1,5 @@
 import {hostedProjectStudio} from './shared-studio.mjs';
+import {runHostedStudioAi} from './studio-ai.mjs';
 const encoder=new TextEncoder();
 const minute=60000;
 const roles=['reader','reviewer','contributor','steward'];
@@ -264,7 +265,8 @@ async function stageRequest(request,env,deliver){
  const user=prior?await db.get(`SELECT a.* FROM sessions s JOIN accounts a ON a.id=s.account
   WHERE s.proof=? AND s.expires>?`,prior,Date.now()):null;
  const ip=request.headers.get('CF-Connecting-IP')||'local';
- if(operation==='session'&&!post)return json({account:user?accountView(user):null,environment:environmentOf(env),...(productionMode(env)?{emailVerified:Boolean(user?.email_verified)}:{})});
+ if(operation==='session'&&!post)return json({account:user?accountView(user):null,environment:environmentOf(env),studioAi:Boolean(env.AI),
+  ...(productionMode(env)?{emailVerified:Boolean(user?.email_verified)}:{})});
  if(operation==='register'&&post){
   const data=await boundedJson(request);
   await rate(db,'register:'+ip,8);
@@ -390,6 +392,13 @@ async function stageRequest(request,env,deliver){
  const target=/^project\/([a-f0-9-]{36})(?:\/([a-z-]+))?$/.exec(operation);
  if(target){
   const [,id,action]=target;
+  if(post&&action==='studio-ai'){
+   const access=await projectAccess(db,id,user);
+   return json(await runHostedStudioAi({env,db,...access,user,data:await boundedJson(request),limit:async()=>{
+    await rate(db,'studio-ai:user:'+user.id,3);
+    await rate(db,'studio-ai:site',8);
+   }}));
+  }
   if(!post&&!action)return json({project:await projectDetail(db,id,user)});
   if(post&&['draft','checkpoint','restore-draft','submit','review','critique','rate'].includes(action)){
    const {project,role}=await projectAccess(db,id,user);

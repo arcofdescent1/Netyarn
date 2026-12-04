@@ -11,12 +11,19 @@ for(const environment of ['staging','production'])test(environment+' registratio
   compatibilityDate:'2026-12-04',
   modules:[
    {type:'ESModule',path:'fixture.mjs',contents:`import {createStagingWorker} from './cloudflare/staging.mjs';
-    export default createStagingWorker(async(env,message)=>{
+    const worker=createStagingWorker(async(env,message)=>{
      await env.DB.prepare('INSERT INTO test_mail (email, subject, body) VALUES (?,?,?)')
       .bind(message.to,message.subject,message.text).run();
-    });`},
+    });
+    export default {fetch(request,env){
+     return worker.fetch(request,{...env,AI:{async run(model,params){
+      await env.DB.prepare('INSERT INTO test_ai(model,params) VALUES (?,?)').bind(model,JSON.stringify(params)).run();
+      return {choices:[{message:{content:'A test suggestion.'},finish_reason:'stop'}]};
+     }}});
+    }};`},
    {type:'ESModule',path:'cloudflare/staging.mjs',contents:workerSource},
    {type:'ESModule',path:'cloudflare/shared-studio.mjs',contents:await readFile(new URL('./cloudflare/shared-studio.mjs',import.meta.url),'utf8')},
+   {type:'ESModule',path:'cloudflare/studio-ai.mjs',contents:await readFile(new URL('./cloudflare/studio-ai.mjs',import.meta.url),'utf8')},
    {type:'CommonJS',path:'shared-draft-fields.cjs',contents:await readFile(new URL('./shared-draft-fields.cjs',import.meta.url),'utf8')}
   ],
   bindings:{NETYARN_ENV:environment,CANONICAL_ORIGIN:base,STAGING_SIGNUP_CODE:'disposable-staging-code',CODE_SECRET:'disposable-hmac-secret',
@@ -30,6 +37,7 @@ for(const environment of ['staging','production'])test(environment+' registratio
   await db.batch(migration.trim().split(';').map(sql=>sql.trim()).filter(Boolean).map(sql=>db.prepare(sql)));
  }
  await db.prepare('CREATE TABLE test_mail(email TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL)').run();
+ await db.prepare('CREATE TABLE test_ai(model TEXT NOT NULL, params TEXT NOT NULL)').run();
  async function latest(email){
   return (await db.prepare('SELECT body FROM test_mail WHERE email=? ORDER BY rowid DESC LIMIT 1').bind(email).first()).body;
  }
@@ -104,6 +112,22 @@ for(const environment of ['staging','production'])test(environment+' registratio
  await relogin(route+'/draft',{parent,title:'Denied',body:'Reader cannot write'},403);
  await owner(route+'/member',{handle:'reader',role:'contributor'});
  const draft=await relogin(route+'/draft',{parent,title:'Branch',body:'Original body',notes:'Private notes',scraps:['Cut line'],checkpointLabel:'Initial'});
+ const aiRequest={draftId:draft.id,task:'continuity',title:'Branch',draft:'Unsaved draft excerpt.',brief:'Check this draft.',includeBranch:true};
+ await owner(route+'/studio-ai',aiRequest,404);
+ assert.equal((await db.prepare('SELECT COUNT(*) AS count FROM test_ai').first()).count,0);
+ const ai=await relogin(route+'/studio-ai',aiRequest);
+ assert.equal(ai.message.content,'A test suggestion.');
+ assert.deepEqual(ai.sources,[{ref:'B1',title:'Opening'}]);
+ await relogin(route+'/studio-ai',{...aiRequest,includeBranch:false});
+ const calls=(await db.prepare('SELECT model,params FROM test_ai ORDER BY rowid').all()).results;
+ const requestWithBranch=JSON.parse(calls[0].params);
+ const sent=JSON.parse(requestWithBranch.messages[1].content);
+ assert.equal(calls[0].model,'@cf/qwen/qwen3.8-27b');
+ assert.equal(requestWithBranch.store,false);
+ assert.equal(sent.draftExcerpt,'Unsaved draft excerpt.');
+ assert.equal(sent.branch[0].excerpt,'Private test manuscript.');
+ assert.doesNotMatch(calls[0].params,/Private notes|Cut line|Original body/);
+ assert.equal(JSON.parse(JSON.parse(calls[1].params).messages[1].content).branch,undefined);
  assert.equal((await owner(route)).project.drafts.length,0);
  await owner(route+'/checkpoint',{id:draft.id,checkpoint:draft.checkpoints[0].id},404);
  const next={id:draft.id,version:draft.version,title:'Branch',body:'Second version'};
@@ -115,6 +139,7 @@ for(const environment of ['staging','production'])test(environment+' registratio
  assert.deepEqual(restored.fields.scraps,['Cut line']);
  assert.equal(restored.checkpoints.length,2);
  await owner(route+'/member',{handle:'reader',role:'reader'});
+ await relogin(route+'/studio-ai',aiRequest,403);
  await relogin(route+'/draft',{...next,version:restored.version},403);
  await owner(route+'/member',{handle:'reader',role:'contributor'});
  const submitted=await relogin(route+'/submit',{id:draft.id,version:restored.version});

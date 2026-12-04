@@ -4,6 +4,7 @@
   "compatibility_date": "2026-12-04",
   "workers_dev": true,
   "preview_urls": false,
+  "ai": { "binding": "AI" },
   "triggers": { "crons": ["17 * * * *"] },
   "assets": {
     "directory": "./dist",

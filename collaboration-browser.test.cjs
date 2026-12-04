@@ -10,7 +10,8 @@ const {randomUUID}=require('node:crypto');
 const {createSharedApi}=require('./shared-api.cjs');
 const {totp}=require('./account-security.cjs');
 const liveAi=process.argv.includes('--live-ai');
-const hostedStudio=process.argv.includes('--hosted-studio');
+const hostedAi=process.argv.includes('--hosted-ai');
+const hostedStudio=hostedAi||process.argv.includes('--hosted-studio');
 const localBridge='http://127.0.0.1:4189';
 
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -273,6 +274,34 @@ async function main(){
    await owner.form('review',{decision:'published',note:''});
    await until(()=>owner.evaluate('document.querySelectorAll(".visual-node").length===2'),'hosted branch published');
    console.log('Live staging browser verified same-project autosave, independent sign-in, private access, checkpoint restore, fullscreen map position, and branch publication.');
+   if(hostedAi){
+    const child=await owner.evaluate('[...document.querySelectorAll(".map-page")].find(page=>page.textContent==="The second page").dataset.id');
+    await owner.click('[data-action=shared-map-select][data-id="'+child+'"]');
+    await owner.click('[data-action=shared-map-panel][data-id=continue]');
+    await owner.click('#page-detail a[href*="/draft/"]');
+    await owner.waitFor('#writing-studio[open]');
+    await edit(owner,'Into the harbor','Mara opened her silver compass.');
+    await owner.click('[data-action=studio-tab][data-id=assistant]');
+    await owner.evaluate(`(()=>{
+     const select=document.querySelector('#netyarn-ai-tool');
+     select.value='continue';select.dispatchEvent(new Event('change',{bubbles:true}));
+     const brief=document.querySelector('#netyarn-ai-brief');
+     brief.value='Write one new sentence mentioning the silver compass in the current draft and the lantern from the opening branch page. Mention both objects by name.';
+     brief.dispatchEvent(new Event('input',{bubbles:true}));
+    })()`);
+    await owner.click('[data-action=studio-qwen]');
+    const text=await until(()=>owner.evaluate(`(()=>{
+     if(studioResult?.label?.includes('couldn’t complete'))throw Error(studioResult.text);
+     return studioResult?.generated&&studioResult.text;
+    })()`),'live hosted Qwen suggestion',900);
+    assert.match(text,/compass/i);
+    assert.match(text,/lantern/i);
+    assert.deepEqual(await owner.evaluate('studioResult.sources.map(source=>source.title)'),['Opening','The second page']);
+    assert.equal(await owner.evaluate('document.querySelector("#studio-body").value'),'Mara opened her silver compass.');
+    await owner.click('[data-action=netyarn-ai-apply]');
+    await until(()=>owner.evaluate('JSON.parse(studioSession.shared.saved).aiInserted'),'hosted AI insertion autosaved');
+    console.log('Live staging Qwen used the current draft and published branch, returned an editable suggestion, and saved disclosure after insertion.');
+   }
    return;
   }
   const owner=await client(),writer=await client(),steward=await client();
