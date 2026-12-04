@@ -6,14 +6,21 @@ function editorialState(){
 }
 const editorialButton=(action,label,id='')=>'<button type="button" class="button" data-action="'+action+'" data-id="'+esc(id)+'">'+esc(label)+'</button>';
 function editorialControls(){
- return '<section class="studio-editorial"><h3>NetyarnAI editorial checks</h3><p class="muted">Spelling and grammar use this draft. Continuity also uses excerpts from published pages on this branch.'+
-  (canUseHostedStudioAi()?' Choosing a check sends those passages to hosted Qwen.':' Run a check when you’re ready.')+'</p>'+
+ return '<section class="studio-editorial"><h3>NetyarnAI editorial checks</h3><p class="muted">Spelling and grammar use this draft. '+
+  (canUseHostedStudioAi()?'Continuity checks the full published branch, from the seed to the current draft. Choosing a check sends the relevant text to hosted Qwen.':
+   'Continuity also checks recent published branch excerpts.')+'</p>'+
   '<div class="actions">'+Object.entries(editorialModes).map(([id,label])=>
    editorialButton('editorial-run',label,id)).join('')+'</div><div data-editorial-results></div></section>';
 }
 function editorialQuote(text,start,end){
  const left=Math.max(0,start-68),right=Math.min(text.length,end+68);
  return (left?'…':'')+esc(text.slice(left,start))+'<mark>'+esc(text.slice(start,end))+'</mark>'+esc(text.slice(end,right))+(right<text.length?'…':'');
+}
+function editorialSourceMarkup(evidence){
+ const {text,quote,title,before,after}=evidence,at=text.indexOf(quote);
+ const snippet=(before?'…':'')+esc(text.slice(0,at))+'<mark>'+esc(quote)+'</mark>'+esc(text.slice(at+quote.length))+(after?'…':'');
+ return '<details class="studio-finding-source"><summary>'+iconLabel('book-open','View source passage')+
+  ' <small>'+esc(title)+'</small></summary><blockquote>'+snippet+'</blockquote></details>';
 }
 function editorialResultMarkup(inReview){
  const checks=editorialState(),report=checks.reports[checks.mode];
@@ -27,7 +34,7 @@ function editorialResultMarkup(inReview){
   (stale&&active.length?'<p class="note">The draft changed. Run this check again to apply findings to the current text.</p>':'')+
   active.map(finding=>'<article class="studio-finding"><strong>'+esc(finding.note)+'</strong>'+
    '<p><small>This draft</small></p><blockquote>'+editorialQuote(report.body,finding.at,finding.at+finding.quote.length)+'</blockquote>'+
-   (finding.evidence?'<p><small>'+esc(finding.evidence.title)+'</small></p><blockquote>'+esc(finding.evidence.quote)+'</blockquote>':'')+
+   (finding.evidence?editorialSourceMarkup(finding.evidence):'')+
    (finding.replacement?'<p><small>Suggested edit</small></p><blockquote>'+esc(finding.replacement)+'</blockquote>':'')+
    '<div class="actions">'+(!stale&&finding.at>=0&&!inReview?editorialButton('editorial-reveal','Find in draft',finding.id):'')+
    (!stale?editorialButton('editorial-accept',finding.replacement?'Accept edit':'Accept as private note',finding.id):'')+
@@ -72,10 +79,13 @@ function editorialFindings(raw,excerpt,offset,sources,mode){
   let evidence=null;
   if(mode==='continuity'){
    if(typeof item.sourceQuote!=='string'||!item.sourceQuote.trim()||item.sourceQuote.length>260)return [];
-   const matches=sources.filter(source=>source.text.includes(item.sourceQuote)&&(source.ref!=='DRAFT'||item.sourceQuote!==item.quote));
+   const matches=sources.filter(source=>(source.quote===undefined||source.quote===item.sourceQuote)&&
+    source.text.includes(item.sourceQuote)&&(source.ref!=='DRAFT'||item.sourceQuote!==item.quote));
    const source=matches.find(source=>source.ref===item.source)||(matches.length===1?matches[0]:null);
    if(!source)return [];
-   evidence={title:source.title,quote:item.sourceQuote};
+   const at=source.text.indexOf(item.sourceQuote),start=Math.max(0,at-180),end=at+item.sourceQuote.length+180;
+   evidence={title:source.title,quote:item.sourceQuote,text:source.text.slice(start,end),
+    before:source.before||start>0,after:source.after||end<source.text.length};
   }
   const replacement=typeof item.replacement==='string'&&item.replacement.trim()&&item.replacement.length<=380&&item.replacement!==item.quote?item.replacement:null;
   if(!replacement&&mode!=='continuity')return [];
@@ -91,12 +101,12 @@ async function runEditorialCheck(mode){
  const {body}=session.draft,selection=studioSelection();
  const useSelection=!dialog.open&&mode!=='continuity'&&Boolean(selection.selected.trim());
  const offset=useSelection?selection.start:0,whole=useSelection?selection.selected:body;
- const excerpt=whole.slice(0,9000);
+ const hosted=canUseHostedStudioAi(),maxLength=hosted&&mode==='continuity'?60000:9000;
+ const excerpt=whole.slice(0,maxLength);
  const report={body,findings:[],scope:(useSelection?'Selected passage':'Current draft')+
-  (whole.length>excerpt.length?' · first 9,000 characters':'')};
+  (whole.length>excerpt.length?' · first '+maxLength.toLocaleString('en-US')+' characters':'')};
  checks.mode=mode;checks.reports[mode]=report;
  if(!excerpt.trim()){report.message='Write a passage before running this check.';refreshEditorialChecks();return;}
- const hosted=canUseHostedStudioAi();
  if(!hosted&&!hasLocalBridge()){
   if(mode==='spelling'){
    report.scope+=' · basic spelling list';
@@ -116,7 +126,7 @@ async function runEditorialCheck(mode){
    const output=await response.json();
    if(!response.ok||!Array.isArray(output.findings))throw Error(output.error||'Qwen did not return a complete check.');
    if(mode==='continuity')report.scope+=output.branchCount?
-    ' · excerpts from '+output.branchCount+' approved '+(output.branchCount===1?'page':'pages')+' on this branch':
+    ' · all '+output.branchCount+' published '+(output.branchCount===1?'page':'pages')+' on this branch':
     ' · no earlier pages on this branch';
    report.findings=editorialFindings(output.findings,excerpt,offset,
     [{ref:'DRAFT',title:'Elsewhere in this draft',text:excerpt},...output.sources],mode);

@@ -304,13 +304,36 @@ async function main(){
     console.log('Live staging Qwen used the current draft and published branch, returned an editable suggestion, and saved disclosure after insertion.');
    }
    if(hostedEditorial){
-    const child=await owner.evaluate('[...document.querySelectorAll(".map-page")].find(page=>page.textContent==="The second page").dataset.id');
-    await owner.click('[data-action=shared-map-select][data-id="'+child+'"]');
-    await owner.click('[data-action=shared-map-panel][data-id=continue]');
-    await owner.click('#page-detail a[href*="/draft/"]');
+    const earlierPassage='Mara was born on Bell Island, and her birth record names Bell Island as her birthplace.';
+    const draftBody='Mara was born in the city of Flint. She carried teh map. Yesterday Mara walk to the pier.';
+    const projectRoute=isolatedRoute.split('/').slice(0,3).join('/');
+    const longDraft=await owner.evaluate(`(async()=>{
+     const base='/api/shared/project/'+${JSON.stringify(projectRoute.split('/').at(-1))};
+     async function post(action,input){
+      const response=await fetch(base+'/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)});
+      const data=await response.json();
+      if(!response.ok)throw Error(action+': '+data.error);
+      return data;
+     }
+     async function publish(parent,title,body){
+      const draft=await post('draft',{parent,title,body});
+      const {page}=await post('submit',{id:draft.id,version:draft.version});
+      await post('review',{page,version:1,decision:'published'});
+      return page;
+     }
+     const {project}=await fetch(base).then(response=>response.json());
+     const start=project.pages.find(page=>page.title==='The second page');
+     await publish(start.id,'Alternate branch','Mara was born in Larkspur. Her passport names Larkspur as her birthplace.');
+     let parent=start.id;
+     for(let i=1;i<=16;i++){
+      const scene=Array.from({length:60},(_,index)=>'A visitor noted the tide at marker '+(i*100+index)+' and drew a line in the harbor log.');
+      if(i===2)scene.splice(30,0,'The registrar opened the ledger. '+${JSON.stringify(earlierPassage)}+' She closed the ledger and set it aside.');
+      parent=await publish(parent,'Harbor page '+i,scene.join('\\n'));
+     }
+     return post('draft',{parent,title:'Across the pier',body:${JSON.stringify(draftBody)}});
+    })()`);
+    await owner.open(projectRoute+'/edit-draft/'+longDraft.id);
     await owner.waitFor('#writing-studio[open]');
-    await edit(owner,'Across the pier','Mara has never owned a compass. She carried teh map. Yesterday Mara walk to the pier.');
-    await saved(owner);
     async function check(area,mode){
      await owner.click(area+' [data-action=editorial-run][data-id='+mode+']');
      return until(()=>owner.evaluate(`(()=>{
@@ -335,12 +358,23 @@ async function main(){
     assert.ok(tense,JSON.stringify(grammar));
     await owner.click('#dialog [data-action=editorial-dismiss][data-id="'+tense.id+'"]');
     const continuity=await check('#dialog','continuity');
-    assert.ok(continuity.some(item=>/never owned a compass/.test(item.quote)&&
-     /silver compass/.test(item.evidence?.quote)&&item.evidence.title==='The second page · Revision 1'),JSON.stringify(continuity));
-    assert.match(await owner.evaluate('document.querySelector("#dialog [data-editorial-results]").textContent'),/The second page · Revision 1/);
+    const conflict=continuity.find(item=>/born in the city of Flint/.test(item.quote)&&
+     /Bell Island/.test(item.evidence?.quote)&&item.evidence.title==='Harbor page 2 · Revision 1');
+    assert.ok(conflict,JSON.stringify(continuity));
+    assert.ok(earlierPassage.includes(conflict.evidence.quote));
+    assert.ok(continuity.every(item=>!item.evidence?.quote.includes('Larkspur')));
+    assert.match(await owner.evaluate('document.querySelector("#dialog [data-editorial-results]").textContent'),/all 18 published pages/);
+    const source='#dialog .studio-finding-source';
+    const sourceSelector=await owner.evaluate(`[...document.querySelectorAll(${JSON.stringify(source)})].findIndex(node=>node.textContent.includes('Harbor page 2'))+1`);
+    const exactSource='#dialog .studio-finding:nth-of-type('+sourceSelector+') .studio-finding-source';
+    const beforeSource=await owner.evaluate('location.hash');
+    await owner.click(exactSource+' summary');
+    assert.equal(await owner.evaluate(`document.querySelector(${JSON.stringify(exactSource+'[open] mark')}).textContent`),conflict.evidence.quote);
+    assert.equal(await owner.evaluate('location.hash'),beforeSource);
+    assert.equal(await owner.evaluate('document.querySelector("#writing-studio").open'),true);
     assert.equal(await owner.evaluate('document.querySelector("#dialog").open'),true);
     assert.match(await owner.evaluate('document.querySelector("#studio-body").value'),/Mara walk to the pier/);
-    console.log('Live staging verified opt-in hosted spelling in Studio, grammar and branch evidence at submission, accept and dismiss, and no automatic submission.');
+    console.log('Live staging checked 18 published ancestors, found evidence in the middle of an older page, excluded the sibling branch, and opened the highlighted passage without leaving Studio.');
    }
    return;
   }
@@ -935,8 +969,9 @@ async function main(){
    assert.match(await owner.evaluate('document.querySelector("#studio-body").value'),/into the room/);
    await owner.click('[data-action=studio-submit]');
    await owner.click('#fields [data-action=editorial-run][data-id=continuity]');
-   await reviewWait('A map lay open on the desk.');
    await reviewWait('A public seed · Revision 1');
+   await owner.click('#fields .studio-finding-source summary');
+   await reviewWait('A map lay open on the desk.');
    assert.equal(await owner.evaluate('document.querySelector("#fields").innerText.includes("Unsupported fixture.")'),false);
    await owner.click('#fields [data-action=editorial-dismiss]');
    await reviewWait('All findings reviewed.');
