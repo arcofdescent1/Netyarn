@@ -4,6 +4,9 @@
   "compatibility_date": "2026-12-04",
   "workers_dev": true,
   "preview_urls": false,
+  "vars": {
+    "RESEND_FROM": "Netyarn <accounts@netyarn.com>"
+  },
   "d1_databases": [
     {
       "binding": "DB",
