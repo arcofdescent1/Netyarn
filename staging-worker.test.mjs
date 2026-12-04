@@ -33,12 +33,12 @@ for(const environment of ['staging','production'])test(environment+' registratio
    {type:'CommonJS',path:'shared-draft-fields.cjs',contents:await readFile(new URL('./shared-draft-fields.cjs',import.meta.url),'utf8')}
   ],
   bindings:{NETYARN_ENV:environment,CANONICAL_ORIGIN:base,STAGING_SIGNUP_CODE:'disposable-staging-code',CODE_SECRET:'disposable-hmac-secret',
-   RESEND_API_KEY:'injected-test-transport',RESEND_FROM:'test@example.test'},
+   RESEND_API_KEY:'injected-test-transport',RESEND_FROM:'test@example.test',SUPPORT_INBOX:'support-owner@example.test'},
   d1Databases:{DB:'isolated-'+environment+'-test'}
  }));
  t.after(()=>mf.dispose());
  const db=await mf.getD1Database('DB');
- for(const file of ['0001_staging.sql','0002_shared_studio.sql','0003_continuity_checkpoints.sql']){
+ for(const file of ['0001_staging.sql','0002_shared_studio.sql','0003_continuity_checkpoints.sql','0004_support_requests.sql','0005_support_alerts.sql','0006_terms_acceptances.sql']){
   const migration=await readFile(new URL('./cloudflare/migrations/'+file,import.meta.url),'utf8');
   await db.batch(migration.trim().split(';').map(sql=>sql.trim()).filter(Boolean).map(sql=>db.prepare(sql)));
  }
@@ -66,12 +66,25 @@ for(const environment of ['staging','production'])test(environment+' registratio
   };
  }
  const owner=client(),reader=client(),visitor=client(),relogin=client();
+ const help={topic:'privacy',email:'guest@example.test',url:base+'/#info/privacy',message:'I would like a copy of my account data.'};
+ await visitor('support',help,403,'https://other.example.test');
+ await visitor('support',{...help,url:'file:///private'},400);
+ const {reference}=await visitor('support',help,201);
+ const request=await db.prepare('SELECT topic,email,url,message FROM support_requests WHERE id=?').bind(reference).first();
+ assert.deepEqual(request,help);
+ const alert=await latest('support-owner@example.test');
+ assert.ok(alert.includes(reference));
+ assert.ok(!alert.includes(help.email)&&!alert.includes(help.message)&&!alert.includes(help.url));
+ assert.ok((await db.prepare('SELECT alert_sent FROM support_requests WHERE id=?').bind(reference).first()).alert_sent);
+ await visitor('support',undefined,401);
  const password='staging-password-for-test';
- const create=(handle,email,extra={})=>({handle,email,name:handle+' pen name',realName:'Private '+handle,password,...extra});
+ const create=(handle,email,extra={})=>({handle,email,name:handle+' pen name',realName:'Private '+handle,password,termsVersion:'2026-12-04',...extra});
  const seed={title:'Private staging draft',start:'seed',audience:'Invite only',kind:'Branching story',seedTitle:'Opening',seed:'Private test manuscript.'};
+ await visitor('register',create('not-accepted','not-accepted@example.test',{termsVersion:null}),400);
  if(production)await visitor('register',create('denied',''),400);
  else await visitor('register',create('denied','denied@example.test'),403);
  const signup=await owner('register',create('owner','owner@example.test',production?{}:{stagingCode:'disposable-staging-code'}));
+ assert.equal(await db.prepare('SELECT version FROM terms_acceptances WHERE account=?').bind(signup.account.id).first('version'),'2026-12-04');
  assert.match(signup.verification.id,/^[a-f0-9]{48}$/);
  const signupMessage=await db.prepare('SELECT subject FROM test_mail WHERE email=? ORDER BY rowid DESC LIMIT 1').bind('owner@example.test').first();
  assert.equal(signupMessage.subject,production?'Confirm your Netyarn signup':'Confirm your Netyarn staging signup');

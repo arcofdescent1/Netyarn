@@ -1,6 +1,9 @@
-// SVG geometry from lucide-static 0.468.0. See LUCIDE-LICENSE.txt.
+// SVG geometry from Lucide. See LUCIDE-LICENSE.txt.
 'use strict';
 const lucideShapes = {
+ "person-standing": '<circle cx="12" cy="5" r="1"/><path d="m9 20 3-6 3 6"/><path d="m6 8 6 2 6-2"/><path d="M12 10v4"/>',
+ "activity": '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
+ "lock-keyhole": '<circle cx="12" cy="16" r="1"/><rect x="3" y="10" width="18" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/>',
  "heart": '<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78Z"/>',
  "user": '<path d="M20 21v-2a7 7 0 0 0-7-7h-2a7 7 0 0 0-7 7v2"/><circle cx="12" cy="6" r="4"/>',
  "refresh-cw": '<path d="M21 8a9 9 0 0 0-15.45-4L3 7"/><path d="M3 2v5h5"/><path d="M3 16a9 9 0 0 0 15.45 4L21 17"/><path d="M16 17h5v5"/>',
@@ -57,7 +60,9 @@ function lucideIcon(name){
  if(!Object.hasOwn(lucideShapes,name))return '';
  return '<svg class="ui-icon" aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+lucideShapes[name]+'</svg>';
 }
-const routeIcons={home:'house',workshop:'git-fork',tree:'git-fork',explore:'compass',guilds:'users',forum:'message-square',inbox:'mail',moderation:'shield-check',read:'book-open',review:'clipboard-list',editions:'book-copy','project-settings':'sliders-horizontal',rights:'file-check'};
+lucideShapes['shield-user']='<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M6.376 18.91a6 6 0 0 1 11.249.003"/><circle cx="12" cy="11" r="4"/>';
+const communityIcon=kind=>kind==='Guild'?'shield-user':'users';
+const routeIcons={home:'house',workshop:'git-fork',tree:'git-fork',explore:'compass',guilds:'shield-user',forum:'message-square',inbox:'mail',moderation:'shield-check',read:'book-open',review:'clipboard-list',editions:'book-copy','project-settings':'sliders-horizontal',rights:'file-check'};
 const actionIcons={
  search:'search','branch-search':'search',contribute:'plus','new-project':'plus','new-chat':'users',topic:'plus',discuss:'plus',
  'map-fit':'maximize','map-center':'locate','map-reset':'git-fork','map-select':'git-fork','map-fullscreen':'maximize',
@@ -74,11 +79,12 @@ function actionContent(key,label){
  const icon=Object.hasOwn(actionIcons,key)?actionIcons[key]:'';
  return icon?iconLabel(icon,label.replace(/^＋\s*/,'')):label;
 }
+function decorateRouteIcon(anchor){
+ const icon=routeIcons[anchor.hash.slice(1)];
+ if(icon&&!anchor.querySelector('.ui-icon'))anchor.insertAdjacentHTML('afterbegin',lucideIcon(icon));
+}
 document.addEventListener('DOMContentLoaded',()=>{
- document.querySelectorAll('.top nav a, a.account-icon, .tabs a').forEach(a=>{
-  const icon=routeIcons[a.hash.slice(1)];
-  if(icon)a.insertAdjacentHTML('afterbegin',lucideIcon(icon));
- });
+ document.querySelectorAll('.top nav a, a.account-icon, .tabs a').forEach(decorateRouteIcon);
  document.querySelectorAll('.top button[data-action="search"], .projectbar button[data-action="contribute"], .cover-report').forEach(b=>{
   b.innerHTML=actionContent(b.dataset.action,b.textContent);
  });

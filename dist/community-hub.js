@@ -33,11 +33,11 @@ function communityProjects(space){
 function communityArt(space){
  const art=communityMeta(space).art;
  return space.cover?profileImage(space.cover,'','community-cover-photo'):
-  art?homeProjectArtwork({id:art},false):'<span class="community-cover-fallback">'+lucideIcon(space.kind==='Guild'?'shield-check':'users')+'</span>';
+  art?homeProjectArtwork({id:art},false):'<span class="community-cover-fallback">'+lucideIcon(communityIcon(space.kind))+'</span>';
 }
 function communityAvatar(space){
  return '<span class="community-avatar">'+(space.avatar?profileImage(space.avatar,'','community-avatar-photo'):
-  lucideIcon(space.kind==='Guild'?'shield-check':'users'))+'</span>';
+  lucideIcon(communityIcon(space.kind)))+'</span>';
 }
 function communityLatest(space){
  const posts=communityPosts(space).filter(p=>!p.hidden);
@@ -71,7 +71,7 @@ function communityCard(space){
  const href=communityPageHash(space.id);
  return '<article class="library-card community-card"><a class="home-project-art library-cover" href="'+href+
   '" aria-label="Open '+esc(space.name)+'">'+communityArt(space)+'</a><div class="library-card-body">'+communityAvatar(space)+
-  '<div class="community-card-meta">'+iconLabel(space.kind==='Guild'?'shield-check':'users',space.kind)+' · '+esc(space.purpose)+
+  '<div class="community-card-meta">'+iconLabel(communityIcon(space.kind),space.kind)+' · '+esc(space.purpose)+
   '<span class="community-status'+(status==='Active this week'?' recent':'')+'">'+esc(status)+'</span></div>'+
   '<h3><a class="home-title-button" href="'+href+'">'+esc(space.name)+'</a></h3>'+
   '<p class="library-pitch">'+esc(space.description)+'</p><div class="library-card-tags">'+communityTags(space).slice(0,4).map(pill).join('')+'</div>'+
@@ -92,7 +92,7 @@ function communityResults(){
  return '<p class="community-count muted" role="status">'+matches.length+' '+(matches.length===1?'space':'spaces')+'</p>'+
   (matches.length?sections.map(kind=>{
    const rows=matches.filter(space=>space.kind===kind);
-   return rows.length?'<section class="community-section"><h2>'+iconLabel(kind==='Guild'?'shield-check':'users',
+   return rows.length?'<section class="community-section"><h2>'+iconLabel(communityIcon(kind),
     communityTab==='mine'?(kind==='Guild'?'My guilds':'My groups'):'Guild directory')+'</h2><div class="library-grid">'+rows.map(communityCard).join('')+'</div></section>':'';
   }).join(''):'<div class="library-empty"><p>No spaces match these filters.</p>'+action('community-reset','Clear filters')+'</div>');
 }
@@ -114,7 +114,7 @@ function communityHub(){
   '<div class="explore-hero-copy"><h1>Guilds &amp; groups</h1><p>Find a writing circle for this draft or a guild to grow with.</p>'+
   '<label class="explore-search">'+lucideIcon('search')+'<input type="search" id="community-query" autocomplete="off" aria-label="Search guilds and groups" placeholder="Search by name, genre, or craft" value="'+esc(communityQuery)+'"></label></div></section>'+
   '<div class="community-overview"><div>'+iconLabel('users','Groups')+'<p>Small circles for a draft, read-along, sprint, or shared interest.</p></div>'+
-  '<div>'+iconLabel('shield-check','Guilds')+'<p>Ongoing communities run by owners and moderators.</p></div></div>'+
+  '<div>'+iconLabel('shield-user','Guilds')+'<p>Ongoing communities run by owners and moderators.</p></div></div>'+
   '<section class="explore-controls community-toolbar" aria-label="Community controls"><div class="explore-mode-row"><div class="home-feed-filters explore-modes" role="group" aria-label="Community view">'+
   [['mine','My spaces','users'],['discover','Discover guilds','compass']].map(([id,label,icon])=>
    '<button class="button" type="button" data-action="community-tab" data-id="'+id+'" aria-pressed="'+(communityTab===id)+'">'+iconLabel(icon,label)+'</button>').join('')+

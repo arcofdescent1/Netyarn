@@ -15,9 +15,9 @@ function sharedCommunityLibrary(data){
   (data.invitations.length?'<section class="panel"><h2>Invitations</h2>'+data.invitations.map(offer=>
    '<article class="row"><h3>'+esc(offer.title)+'</h3><p>Invited as '+esc(offer.role)+'.</p>'+communityButtons(offer.space,offer)+'</article>').join('')+'</section>':'')+
   '<label>Find a community<input type="search" data-community-search="space"></label><div class="shared-cards">'+data.spaces.filter(space=>space.kind!=='Forum').map(space=>
-   '<article class="panel" data-community-match="space"><p class="report-meta">'+esc(space.kind)+' · '+esc(space.archived?'Archived':space.member?'Member':space.policy)+'</p><h2>'+
+   '<article class="panel" data-community-match="space"><p class="report-meta">'+iconLabel(communityIcon(space.kind),esc(space.kind))+' · '+esc(space.archived?'Archived':space.member?'Member':space.policy)+'</p><h2>'+
    esc(space.title)+'</h2><p>'+esc(space.description)+'</p><p class="muted">'+esc(space.tags)+'</p>'+sharedTagPills(space.metaTags)+
-   sharedAction(sharedCommunityLink(space.id),'Open community','users')+'</article>').join('')+'</div>');
+   sharedAction(sharedCommunityLink(space.id),'Open community',communityIcon(space.kind))+'</article>').join('')+'</div>');
 }
 function sharedCommunityCreate(){
  return sharedShell('New guild or group','Guilds suit ongoing communities. Groups can be archived by their owner.',

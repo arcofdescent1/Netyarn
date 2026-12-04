@@ -13,6 +13,7 @@ const liveAi=process.argv.includes('--live-ai');
 const hostedAi=process.argv.includes('--hosted-ai');
 const hostedEditorial=process.argv.includes('--hosted-editorial');
 const hostedStudio=hostedAi||hostedEditorial||process.argv.includes('--hosted-studio');
+const hostedFooter=process.argv.includes('--hosted-footer');
 const localBridge='http://127.0.0.1:4189';
 
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -104,7 +105,7 @@ async function main(){
   api=createSharedApi({filename:':memory:',origin,sendJson,deliver:async message=>deliveries.push(message),async requestBytes(req){
    const chunks=[];for await(const chunk of req)chunks.push(chunk);return Buffer.concat(chunks);
   }});
-  if(hostedStudio)origin='https://netyarn-staging.dseppi.workers.dev';
+  if(hostedStudio||hostedFooter)origin='https://netyarn-staging.dseppi.workers.dev';
   const chromeArgs=['--headless','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+temp];
   browser=spawn(process.env.NETYARN_QA_CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe',
    [...chromeArgs,'about:blank'],{windowsHide:true,stdio:['ignore','ignore','pipe']});
@@ -161,6 +162,7 @@ async function main(){
      if(form.closest('details'))form.closest('details').open=true;
      for(const [name,value] of Object.entries(${JSON.stringify(fields)})){
       const field=form.elements[name];
+      if(field.type==='checkbox'){field.checked=Boolean(value);continue;}
       if(field.type==='radio'){[...field].find(item=>item.value===value).click();continue;}
       if(field instanceof RadioNodeList){[...field].find(item=>item.value===value).click();continue;}
       field.value=value;
@@ -196,6 +198,47 @@ async function main(){
    return {evaluate,open,click,form,register,text,waitFor,reload,viewport};
   }
 
+  if(hostedFooter){
+   const guest=await client();
+   await guest.viewport(1440,1000);
+   await guest.open('#shared/explore');
+   await guest.text('The Lighthouse Letters');
+   await guest.waitFor('#site-footer nav');
+   const desktop=await guest.evaluate(`(()=>{
+    const footer=document.querySelector('#site-footer'),bounds=footer.getBoundingClientRect();
+    return {height:bounds.height,offset:Math.abs(innerHeight-bounds.bottom),
+     missing:[...footer.querySelectorAll('nav a')].filter(link=>!link.querySelector('svg.ui-icon')).map(link=>link.textContent)};
+   })()`);
+   assert.ok(desktop.height<240,JSON.stringify(desktop));
+   assert.ok(desktop.offset<=1,JSON.stringify(desktop));
+   assert.deepEqual(desktop.missing,[]);
+   await guest.viewport(375,740);
+   await guest.click('#site-footer a[href="#info/privacy"]');
+   await guest.waitFor('#view .site-info-document h1');
+   assert.equal(await guest.evaluate('document.querySelector("#view h1").textContent'),'Privacy notice');
+   assert.equal(await guest.evaluate('document.documentElement.scrollWidth <= innerWidth'),true);
+   assert.ok(await guest.evaluate(`(()=>{
+    const footer=document.querySelector('#site-footer').getBoundingClientRect();
+    const article=document.querySelector('.site-info-document').getBoundingClientRect();
+    return article.bottom<=footer.top&&footer.bottom>innerHeight;
+   })()`),'The mobile footer follows the full policy article.');
+   await guest.click('#view a[href="#info/help/privacy"]');
+   await guest.waitFor('#site-support-form');
+   assert.equal(await guest.evaluate('document.querySelector("#site-support-form select").value'),'privacy');
+   const status=await guest.evaluate(`(()=>{
+    const form=document.querySelector('#site-support-form');
+    form.elements.email.value='footer-qa@example.invalid';
+    form.elements.message.value='Disposable footer browser verification request.';
+    form.requestSubmit();
+    return document.querySelector('#account-auth').open;
+   })()`);
+   assert.equal(status,false);
+   const reference=await until(()=>guest.evaluate('document.querySelector("[data-support-result]").textContent.match(/[a-f0-9-]{36}/)?.[0]'),'private support receipt');
+   await guest.click('#site-footer a[href="#info/status"]');
+   await guest.text('Website and account database responding.');
+   console.log('Desktop footer is '+Math.round(desktop.height)+'px tall, bottom-aligned, and has an icon for every link. Mobile policy, support, and live status verified. Test reference '+reference);
+   return;
+  }
   if(hostedStudio){
    const owner=await client(),second=await client(),outsider=await client();
    const stagingCode=(await fs.readFile(path.join(__dirname,'.netyarn-data','staging-signup-code.txt'),'utf8')).trim();
@@ -205,7 +248,7 @@ async function main(){
    async function registerFixture(browser,handle){
     await browser.open('#shared');
     await browser.click('#account-auth[open] [data-shared-auth=register]');
-    await browser.form('register',{handle,name:'Hosted Studio QA',realName:'Disposable staging fixture',password,stagingCode});
+    await browser.form('register',{handle,name:'Hosted Studio QA',realName:'Disposable staging fixture',password,stagingCode,termsVersion:true});
     await browser.text('New project');
    }
    await registerFixture(owner,fixture.owner);
@@ -418,7 +461,12 @@ async function main(){
    return;
   }
   const owner=await client(),writer=await client(),steward=await client();
+  await owner.open('#home');
+  await owner.click('#site-footer a[href="#info/ai"]');
+  await owner.text('NetyarnAI & disclosure');
   await owner.open('#guilds');
+  assert.equal(await owner.evaluate(`Boolean(document.querySelector('#main-navigation a[href="#guilds"] svg circle[cy="11"]'))`),true);
+  assert.notEqual(await owner.evaluate('lucideShapes["shield-user"]'),await owner.evaluate('lucideShapes["shield-check"]'));
   await owner.click('[data-action=new-group]');
   await owner.waitFor('#dialog input[name=end]');
   assert.match(await owner.evaluate('document.querySelector("#community-end-help").textContent'),/stays open after this date/);

@@ -48,7 +48,11 @@ function authModalBody(mode,state){
    (sharedStaging&&!sharedProduction?(sharedArgs()[0]==='join'?'<p class="auth-hint">Use the email address that received the invitation.</p>':
     '<label>Staging sign-up code<input name="stagingCode" type="password" required maxlength="128" autocomplete="off"></label>'):'')+
    authPassword('Password',true)+'<p class="auth-hint">Use at least 12 characters. Confirm your email to enable password recovery.</p>'+
-   sharedAppearsAs('Your pen name · @handle'),'Create account')+'<footer>Already registered? '+authSwitch('login','Sign in')+'</footer>';
+   sharedAppearsAs('Your pen name · @handle')+
+   (sharedStaging?'<label class="auth-policy-check"><input type="checkbox" name="termsVersion" value="2026-12-04" required>'+
+    '<span>I am 18 or older and agree to the <a href="#info/terms" data-auth-policy>Terms of use</a>.</span></label>':'')+
+   '<p class="auth-hint">Read the <a href="#info/privacy" data-auth-policy>Privacy notice</a>.</p>',
+   'Create account')+'<footer>Already registered? '+authSwitch('login','Sign in')+'</footer>';
   case 'forgot': return authForm('auth-forgot',authHandle(),'Send reset code','mail')+'<footer>'+authSwitch('login','Back to sign in')+'</footer>';
   case 'reset': return authForm('auth-reset',authHandle()+authCode()+authPassword('New password',true)+authLocal(),'Reset password')+
    '<footer>'+authSwitch('forgot','Request another code')+'</footer>';

@@ -42,3 +42,9 @@ The Node loopback server is the development implementation. It depends on local 
 | Backups, rollback, and operational checks | Restore staging from backup, verify migration compatibility and rollback, check service limits and alerts, and test from two browser profiles and a mobile browser. |
 
 Use separate bindings, credentials, and data for staging and production. Start production with a new database unless there is an explicit migration of authorized member data. The loopback database and developer outbox are excluded from Git.
+
+## Footer and policy pages
+
+The Terms of use and Privacy notice identify Seppi Holdings as the operator. Hosted registration records acceptance of the current Terms and an 18+ attestation. When revising the Terms, keep the effective date, registration checkbox value, and hosted Worker’s terms version in sync. The copyright support topic accepts ordinary inquiries through the site.
+
+The hosted help form records requests in the private D1 `support_requests` table and returns a reference ID. The Worker’s `SUPPORT_INBOX` secret points to the receiving address for the [Netyarn inbox in Resend](https://resend.com/inboxes/support@netyarn.com). Alerts include the topic and reference. Look up the request in the appropriate D1 Console and reply from the Resend inbox. Review a list without contact details using `SELECT id, topic, datetime(received / 1000, 'unixepoch') AS received_utc, alert_sent FROM support_requests ORDER BY received DESC LIMIT 25;`. A missing `alert_sent` means the alert has not been accepted by the sending provider. Scheduled retries leave the original request available in the queue. Apply D1 migrations before enabling the form on an environment.

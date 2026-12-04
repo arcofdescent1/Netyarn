@@ -4,6 +4,7 @@ const encoder=new TextEncoder();
 const minute=60000;
 const roles=['reader','reviewer','contributor','steward'];
 const audiences=['Personal','Invite only','Public'];
+const termsVersion='2026-12-04';
 const uid=()=>crypto.randomUUID();
 const hex=bytes=>Array.from(new Uint8Array(bytes),byte=>byte.toString(16).padStart(2,'0')).join('');
 const random=length=>hex(crypto.getRandomValues(new Uint8Array(length)).buffer);
@@ -81,6 +82,23 @@ function database(env){
   run:(query,...values)=>stmt(query,...values).run(),
   batch:statements=>env.DB.batch(statements)
  };
+}
+async function notifySupport(env,db,deliver,reference){
+ if(!env.SUPPORT_INBOX)return;
+ const now=Date.now();
+ const pending=await db.get(`UPDATE support_requests SET alert_attempts=alert_attempts+1,alert_next=?
+  WHERE id=? AND alert_sent IS NULL AND alert_next<=? RETURNING topic,alert_attempts`,now+10*minute,reference,now);
+ if(!pending)return;
+ try{
+  await deliver(env,{id:'support-'+reference,to:env.SUPPORT_INBOX,subject:'Netyarn support · '+pending.topic,
+   text:'A new Netyarn support request is ready for review.\n\nReference: '+reference+
+    '\nTopic: '+pending.topic+'\n\nOpen the '+environmentOf(env)+' D1 support_requests table to read and respond to the request.'});
+ }catch{
+  await db.run('UPDATE support_requests SET alert_next=? WHERE id=? AND alert_sent IS NULL',
+   now+Math.min(1440,5*2**Math.min(pending.alert_attempts,9))*minute,reference);
+  return;
+ }
+ await db.run('UPDATE support_requests SET alert_sent=? WHERE id=?',Date.now(),reference);
 }
 async function boundedJson(request){
  if(!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type')||''))throw fault(415,'Send JSON.');
@@ -265,10 +283,32 @@ async function stageRequest(request,env,deliver){
  const user=prior?await db.get(`SELECT a.* FROM sessions s JOIN accounts a ON a.id=s.account
   WHERE s.proof=? AND s.expires>?`,prior,Date.now()):null;
  const ip=request.headers.get('CF-Connecting-IP')||'local';
+ if(operation==='support'&&post){
+  const data=await boundedJson(request);
+  const topic=choose(data.topic,['account','privacy','safety','copyright','accessibility','feedback'],'support topic');
+  const email=emailOf(data.email),message=field(data.message,4000,'message');
+  const url=field(data.url??'',1000,'page link',true);
+  if(message.length<10)throw fault(400,'Please include at least 10 characters about the issue.');
+  if(url){
+   let parsed;
+   try{parsed=new URL(url);}catch{throw fault(400,'Enter a complete page link.');}
+   if(!['http:','https:'].includes(parsed.protocol)||parsed.username||parsed.password)
+    throw fault(400,'Enter a page link that starts with https:// or http://.');
+  }
+  await rate(db,'support:ip:'+ip,4);
+  await rate(db,'support:site',60);
+  const reference=uid();
+  await db.run('INSERT INTO support_requests (id,topic,email,url,message,received) VALUES (?,?,?,?,?,?)',
+   reference,topic,email,url,message,Date.now());
+  try{await notifySupport(env,db,deliver,reference);}
+  catch(error){console.warn('Support alert is queued',error.name);}
+  return json({reference},201);
+ }
  if(operation==='session'&&!post)return json({account:user?accountView(user):null,environment:environmentOf(env),studioAi:Boolean(env.AI),
   ...(productionMode(env)?{emailVerified:Boolean(user?.email_verified)}:{})});
  if(operation==='register'&&post){
   const data=await boundedJson(request);
+  if(data.termsVersion!==termsVersion)throw fault(400,'Confirm that you are 18 or older and accept the current Terms of use.');
   await rate(db,'register:'+ip,8);
   const production=productionMode(env);
   const email=data.email||production?emailOf(data.email):null;
@@ -282,8 +322,12 @@ async function stageRequest(request,env,deliver){
   }
   const account={id:uid(),handle:handleOf(data.handle),name:field(data.name,80,'pen name')};
   const salt=random(16),secret=await passwordHash(passwordOf(data.password),salt),name=field(data.realName,160,'real name');
-  const result=await db.run('INSERT INTO accounts VALUES (?,?,?,?,?,?,?,0) ON CONFLICT(handle) DO NOTHING',
-   account.id,account.handle,account.name,name,salt,secret,email);
+  const [result]=await db.batch([
+   db.stmt('INSERT INTO accounts VALUES (?,?,?,?,?,?,?,0) ON CONFLICT(handle) DO NOTHING',
+    account.id,account.handle,account.name,name,salt,secret,email),
+   db.stmt('INSERT INTO terms_acceptances (account,version,accepted) SELECT id,?,? FROM accounts WHERE id=?',
+    termsVersion,Date.now(),account.id)
+  ]);
   if(!result.meta.changes)throw fault(409,'That handle is unavailable.');
   let verification;
   if(email&&env.RESEND_API_KEY&&env.RESEND_FROM&&env.CODE_SECRET){
@@ -450,6 +494,10 @@ export function createStagingWorker(deliver=sendResend){
     db.stmt('DELETE FROM rate_limits WHERE window<?',Math.floor(now/(15*minute))-2),
     db.stmt('DELETE FROM continuity_checks WHERE updated<?',now-30*24*60*minute)
   ]);
+  if(env.SUPPORT_INBOX){
+   const pending=await db.all('SELECT id FROM support_requests WHERE alert_sent IS NULL AND alert_next<=? ORDER BY alert_next,received LIMIT 5',now);
+   for(const {id} of pending)await notifySupport(env,db,deliver,id);
+  }
  }};
 }
 export default createStagingWorker();

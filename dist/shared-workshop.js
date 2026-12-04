@@ -34,9 +34,10 @@ function sharedHeader(){
  sharedNavigation.dataset.shared=mode;
  inboxEnvelope.hidden=guest;
  sharedNavigation.innerHTML=active?
-  '<a href="#shared/home">'+iconLabel('house','Home')+'</a><a href="#shared">'+iconLabel('git-fork','Workshop')+'</a><a href="#shared/explore">'+iconLabel('compass','Explore')+'</a><a href="#shared/community">'+iconLabel('users','Guilds &amp; groups')+'</a>'+
+  '<a href="#shared/home">'+iconLabel('house','Home')+'</a><a href="#shared">'+iconLabel('git-fork','Workshop')+'</a><a href="#shared/explore">'+iconLabel('compass','Explore')+'</a><a href="#shared/community">'+iconLabel('shield-user','Guilds &amp; groups')+'</a>'+
   '<a href="#shared/community/forum">'+iconLabel('message-square','Forum')+'</a>':guest?
   '<a href="#home">'+iconLabel('house','Home')+'</a><a href="#shared/explore" aria-current="page">'+iconLabel('compass','Explore')+'</a>':originalSharedNavigation;
+ if(mode==='demo')sharedNavigation.querySelectorAll('a').forEach(decorateRouteIcon);
  for(const node of sharedHeaderNodes)if(node)node.hidden=active||guest;
  sharedProfileShortcut.hidden=!active;
  if(active){sharedProfileShortcut.innerHTML=messengerAvatar(sharedAccount);delete sharedProfileShortcut.dataset.avatar;}
@@ -620,6 +621,16 @@ render=function(){
  if(!sharedReady){
   $('#hero').hidden=true;$('#workspace').hidden=true;$('#breadcrumbs').hidden=true;
   $('#view').innerHTML='<p role="status" class="muted">Checking your session…</p>';
+  return;
+ }
+ renderSiteFooter();
+ if(siteInfoRoute()){
+  if(typeof sharedMapBeforeRoute==='function')sharedMapBeforeRoute();
+  sharedRenderId++;
+  closeSharedMessenger();
+  if(sharedQuickInbox.matches(':popover-open'))sharedQuickInbox.hidePopover();
+  if(sharedStaging)stagingHeader();else sharedHeader();
+  renderSiteInfo();
   return;
  }
  if(sharedStaging&&!isSharedLocation())history.replaceState(null,'',sharedAccount?'#shared':'#shared/explore');

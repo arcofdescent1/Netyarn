@@ -49,7 +49,7 @@ function messengerMounted(data){
   quickMessenger===data&&sharedQuickInbox.matches(':popover-open'):messenger===data&&messengerAtInbox()));
 }
 function messengerFilters(data){
- const filters=[['all','All','mail'],['unread','Unread','bell'],['people','People','user'],['group','Groups','users'],['guild','Guilds','shield-check']];
+ const filters=[['all','All','mail'],['unread','Unread','bell'],['people','People','user'],['group','Groups','users'],['guild','Guilds','shield-user']];
  return filters.map(([id,label,icon])=>'<button type="button" class="button" data-chat-filter="'+id+'" aria-pressed="'+
   (id===data.filter)+'">'+iconLabel(icon,label)+'</button>').join('');
 }
@@ -63,7 +63,7 @@ function messengerEndpoint(kind,key){
 function messengerAvatar(person,kind=''){
  if(person?.avatar)return '<img class="messenger-avatar" src="'+esc(person.avatar)+'" alt="">';
  const initials=person?.name.trim().split(/\s+/).slice(0,2).map(word=>[...word][0]).join('').toUpperCase();
- return '<span class="messenger-avatar'+(kind?' messenger-'+kind.toLowerCase():'')+'" aria-hidden="true">'+(initials?esc(initials):lucideIcon(kind==='Guild'?'shield-check':'users'))+'</span>';
+ return '<span class="messenger-avatar'+(kind?' messenger-'+kind.toLowerCase():'')+'" aria-hidden="true">'+(initials?esc(initials):lucideIcon(communityIcon(kind)))+'</span>';
 }
 function messengerFaces(thread){
  const people=thread.people.slice(0,2);
