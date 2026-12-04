@@ -101,14 +101,19 @@ async function continuityBatch({env,db,project,draft,batch,index,branchCount,sig
  return {...editorialResult(answer,sources,'continuity'),branchCount};
 }
 
-function continuityStream(batches,branchCount,run,requestSignal){
+function continuityStream(batches,branchCount,run,requestSignal,checkpoint){
  const abort=new AbortController();
- let started=false,completed=0;
+ let started=false,completed=checkpoint?.completed??0;
  const frame=(controller,data)=>controller.enqueue(encoder.encode(JSON.stringify(data)+'\n'));
  const stream=new ReadableStream({
   async pull(controller){
    if(abort.signal.aborted||requestSignal?.aborted){controller.close();return;}
-   if(!started){started=true;frame(controller,{type:'start',total:batches.length,branchCount});return;}
+   if(!started){
+    started=true;
+    frame(controller,{type:'start',total:batches.length,branchCount,...(checkpoint?{checkpoint}:{})});
+    if(completed===batches.length)controller.close();
+    return;
+   }
    try{
     const result=await run(batches[completed],completed,abort.signal);
     if(abort.signal.aborted)return;
@@ -124,6 +129,66 @@ function continuityStream(batches,branchCount,run,requestSignal){
   cancel(){abort.abort();}
  },{highWaterMark:0});
  return new Response(stream,{headers:{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+}
+
+async function continuityFingerprint(draft,batches){
+ const digest=await crypto.subtle.digest('SHA-256',encoder.encode(JSON.stringify([hostedQwenModel,draft,batches])));
+ return Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
+}
+
+async function continuityCheckpoint(db,check,total,branchCount){
+ const rows=await db.all('SELECT batch,result FROM continuity_check_batches WHERE continuity_check=? AND batch<=? ORDER BY batch',
+  check.id,check.completed);
+ return {id:check.id,completed:check.completed,total,branchCount,batches:rows.map(row=>JSON.parse(row.result))};
+}
+
+async function durableContinuity({db,data,draft,row,existing,batches,branchCount,run,limit,signal}){
+ const action=data.continuityAction;
+ if(!['status','start','resume'].includes(action))throw fault(400,'Choose a continuity check action.');
+ if(!row)throw fault(409,'Save the draft before opening a continuity checkpoint.');
+ const fingerprint=await continuityFingerprint(draft,batches);
+ let check=await db.get('SELECT id,fingerprint,completed FROM continuity_checks WHERE draft=?',existing);
+ const matches=check?.fingerprint===fingerprint;
+ if(action==='status')return {changed:Boolean(check&&!matches),
+  checkpoint:matches?await continuityCheckpoint(db,check,batches.length,branchCount):null};
+ if(row.body!==draft)throw fault(409,'The saved draft changed. Save or reload the draft before checking continuity.');
+ if(action==='resume'&&(!matches||check.id!==data.checkpointId))
+  throw fault(409,'This checkpoint no longer matches the draft or branch. Start a new check.');
+ if(action==='resume'&&check.completed===batches.length)
+  return continuityStream(batches,branchCount,run,signal,await continuityCheckpoint(db,check,batches.length,branchCount));
+ await limit(action==='resume');
+ signal?.throwIfAborted();
+ const attempt=crypto.randomUUID(),now=Date.now();
+ if(action==='start'){
+  check={id:crypto.randomUUID(),completed:0};
+  await db.batch([
+   db.stmt('DELETE FROM continuity_checks WHERE draft=?',existing),
+   db.stmt('INSERT INTO continuity_checks (id,draft,fingerprint,attempt,updated) VALUES (?,?,?,?,?)',check.id,existing,fingerprint,attempt,now)
+  ]);
+ }else{
+  check=await db.get('UPDATE continuity_checks SET attempt=?,updated=? WHERE id=? AND fingerprint=? RETURNING id,completed',
+   attempt,now,check.id,fingerprint);
+  if(!check)throw fault(409,'The checkpoint changed in another Studio. Reload it before resuming.');
+ }
+ const checkpoint=await continuityCheckpoint(db,check,batches.length,branchCount);
+ const checkpointedRun=async(batch,index,batchSignal)=>{
+  const active=await db.get('SELECT 1 FROM continuity_checks WHERE id=? AND attempt=? AND completed=?',check.id,attempt,index);
+  if(!active)throw fault(409,'This check was restarted or resumed in another Studio.');
+  signal?.throwIfAborted();
+  const result=await run(batch,index,batchSignal);
+  signal?.throwIfAborted();
+  batchSignal.throwIfAborted();
+  const [inserted]=await db.batch([
+   db.stmt(`INSERT INTO continuity_check_batches (continuity_check,batch,result)
+    SELECT id,?,? FROM continuity_checks WHERE id=? AND attempt=? AND completed=?`,
+    index+1,JSON.stringify(result),check.id,attempt,index),
+   db.stmt('UPDATE continuity_checks SET completed=?,updated=? WHERE id=? AND attempt=? AND completed=?',
+    index+1,Date.now(),check.id,attempt,index)
+  ]);
+  if(!inserted.meta.changes)throw fault(409,'This check was restarted or resumed in another Studio.');
+  return result;
+ };
+ return continuityStream(batches,branchCount,checkpointedRun,signal,checkpoint);
 }
 function editorialResult(answer,sources,mode){
  let parsed;
@@ -175,7 +240,8 @@ export async function runHostedStudioAi({env,db,project,role,user,data,limit,sig
 
  const existing=data.draftId;
  if(existing&&!uuid.test(existing))throw fault(404,'Draft unavailable.');
- const row=existing?await db.get('SELECT parent,revision_of FROM drafts WHERE id=? AND project=? AND owner=? AND submitted_for IS NULL',existing,project.id,user.id):null;
+ const durable=data.editorialMode==='continuity'&&data.continuityAction!==undefined;
+ const row=existing?await db.get('SELECT parent,revision_of'+(durable?',body':'')+' FROM drafts WHERE id=? AND project=? AND owner=? AND submitted_for IS NULL',existing,project.id,user.id):null;
  if(existing&&!row)throw fault(404,'Draft unavailable.');
  let parent=row?row.parent:data.parent||null;
  const editing=row?row.revision_of:data.revisionOf||null;
@@ -195,9 +261,10 @@ export async function runHostedStudioAi({env,db,project,role,user,data,limit,sig
 
  if(data.editorialMode==='continuity'){
   const batches=continuityBatches(branch,draft);
+  const run=(batch,index,batchSignal)=>continuityBatch({env,db,project,draft,batch,index,branchCount:branch.length,signal:batchSignal});
+  if(durable)return durableContinuity({db,data,draft,row,existing,batches,branchCount:branch.length,run,limit,signal});
   if(!data.stream&&batches.length>1)throw fault(409,'Refresh Studio to check this branch in batches.');
   await limit();
-  const run=(batch,index,batchSignal)=>continuityBatch({env,db,project,draft,batch,index,branchCount:branch.length,signal:batchSignal});
   return data.stream?continuityStream(batches,branch.length,run,signal):run(batches[0],0,signal);
  }
 

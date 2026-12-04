@@ -361,15 +361,43 @@ async function main(){
     await until(()=>owner.evaluate('!studioSession.editorial.request'),'continuity cancellation');
     assert.match(await owner.evaluate('studioSession.editorial.reports.continuity.message'),/Check canceled\. 1 of \d+ batches checked/);
     assert.ok(await owner.evaluate('studioSession.editorial.reports.continuity.findings.some(finding=>finding.evidence?.title==="Harbor page 2 · Revision 1")'));
-    console.log('Live staging showed '+progress.value+' of '+progress.total+' batches and preserved the first exact source after cancellation.');
+    const checkpoint=await owner.evaluate(`(()=>{
+     const report=studioSession.editorial.reports.continuity;
+     return {id:report.checkpointId,completed:report.progress.completed,source:report.findings.find(finding=>finding.evidence?.title==='Harbor page 2 · Revision 1').evidence};
+    })()`);
+    assert.ok(checkpoint.id);
+    const resumeButton='#writing-studio [data-action=editorial-run][data-id=continuity]';
+    async function recover(){
+     await owner.reload();
+     await owner.waitFor('#writing-studio[open]');
+     await owner.click('[data-action=studio-tab][data-id=checks]');
+     await until(()=>owner.evaluate('document.querySelector('+JSON.stringify(resumeButton)+')?.textContent==="Resume continuity"'),'restored continuity checkpoint');
+     const restored=await owner.evaluate(`(()=>{
+      const report=studioSession.editorial.reports.continuity;
+      return {id:report.checkpointId,completed:report.progress.completed,source:report.findings.find(finding=>finding.evidence?.title==='Harbor page 2 · Revision 1').evidence};
+     })()`);
+     assert.deepEqual(restored,checkpoint);
+    }
+    await recover();
+    await owner.click(resumeButton);
+    await until(()=>owner.evaluate(`(()=>{
+     const {request,reports}=studioSession.editorial,report=reports.continuity;
+     if(!request&&report.message)throw Error(report.message);
+     return request&&report.checkpointId===${JSON.stringify(checkpoint.id)}&&report.progress.completed===1;
+    })()`),'resume starts with previously completed batch');
+    await recover();
+    console.log('Live staging restored the same checkpoint and exact first passage after cancellation and a refresh while the resumed check was active.');
     await owner.click('[data-action=studio-submit]');
     await owner.waitFor('#dialog[open] [data-editorial-results]');
     assert.equal(await owner.evaluate('studioSession.editorial.request'),null);
     const continuity=await check('#dialog','continuity');
+    assert.equal(await owner.evaluate('studioSession.editorial.reports.continuity.checkpointId'),checkpoint.id);
+    assert.deepEqual(await owner.evaluate('studioSession.editorial.reports.continuity.progress'),{completed:progress.total,total:progress.total});
     const conflict=continuity.find(item=>/born in the city of Flint/.test(item.quote)&&
      /Bell Island/.test(item.evidence?.quote)&&item.evidence.title==='Harbor page 2 · Revision 1');
     assert.ok(conflict,JSON.stringify(continuity));
     assert.ok(earlierPassage.includes(conflict.evidence.quote));
+    assert.deepEqual(conflict.evidence,checkpoint.source);
     assert.ok(continuity.some(item=>item.evidence?.title==='Harbor page 16 · Revision 1'&&
      /Jon/.test(item.quote)&&laterPassage.includes(item.evidence.quote)),JSON.stringify(continuity));
     assert.ok(continuity.every(item=>!item.evidence?.quote.includes('Larkspur')));
@@ -384,8 +412,8 @@ async function main(){
     assert.equal(await owner.evaluate('document.querySelector("#writing-studio").open'),true);
     assert.equal(await owner.evaluate('document.querySelector("#dialog").open'),true);
     assert.equal(await owner.evaluate('document.querySelector("#studio-body").value'),draftBody);
-    console.log('Live staging checked '+longDraft.bytes+' branch bytes across '+progress.total+
-     ' batches, canceled with partial evidence, then found exact passages in the first and last batches without leaving Studio.');
+    console.log('Live staging resumed '+longDraft.bytes+' branch bytes across '+progress.total+
+     ' batches and showed exact passages from the saved and resumed batches without leaving Studio.');
    }
    return;
   }

@@ -71,7 +71,7 @@ function saveSharedStudio(s,{label,overwriteVersion,candidate}={}){
  const fields=structuredClone(sharedStudioPayload(candidate||s.draft)), fingerprint=JSON.stringify(fields),remote=s.shared;
  return queueSharedStudio(s,async()=>{
   if(remote.conflict&&overwriteVersion===undefined)throw Error('Review the save conflict before saving.');
-  if(!label&&overwriteVersion===undefined&&remote.saved===fingerprint)return true;
+  if(remote.id&&!label&&overwriteVersion===undefined&&remote.saved===fingerprint)return true;
   sharedStudioStatus(s,'Saving to your account…');
   const result=await sharedRequest('project/'+remote.project.id+'/draft',{
    ...fields,id:remote.id,parent:remote.parent,revisionOf:remote.revisionOf,version:overwriteVersion??remote.version,

@@ -394,9 +394,10 @@ async function stageRequest(request,env,deliver){
   const [,id,action]=target;
   if(post&&action==='studio-ai'){
    const access=await projectAccess(db,id,user);
-   const result=await runHostedStudioAi({env,db,...access,user,data:await boundedJson(request),signal:request.signal,limit:async()=>{
-    await rate(db,'studio-ai:user:'+user.id,3);
-    await rate(db,'studio-ai:site',8);
+   const result=await runHostedStudioAi({env,db,...access,user,data:await boundedJson(request),signal:request.signal,limit:async(resuming)=>{
+    const scope=resuming?'studio-ai-resume':'studio-ai';
+    await rate(db,scope+':user:'+user.id,resuming?6:3);
+    await rate(db,scope+':site',resuming?18:8);
    }});
    return result instanceof Response?result:json(result);
   }
@@ -446,7 +447,8 @@ export function createStagingWorker(deliver=sendResend){
    db.stmt('DELETE FROM sessions WHERE expires<=?',now),
    db.stmt('DELETE FROM auth_codes WHERE expires<=?',now),
    db.stmt('DELETE FROM email_invites WHERE expires<=?',now),
-   db.stmt('DELETE FROM rate_limits WHERE window<?',Math.floor(now/(15*minute))-2)
+    db.stmt('DELETE FROM rate_limits WHERE window<?',Math.floor(now/(15*minute))-2),
+    db.stmt('DELETE FROM continuity_checks WHERE updated<?',now-30*24*60*minute)
   ]);
  }};
 }

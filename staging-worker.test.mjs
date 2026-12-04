@@ -18,10 +18,11 @@ for(const environment of ['staging','production'])test(environment+' registratio
     export default {fetch(request,env){
      return worker.fetch(request,{...env,AI:{async run(model,params){
       await env.DB.prepare('INSERT INTO test_ai(model,params) VALUES (?,?)').bind(model,JSON.stringify(params)).run();
+      const input=JSON.parse(params.messages[1].content);
       const content=params.response_format?JSON.stringify({findings:[
-       {quote:'Unsaved draft excerpt.',note:'The accounts conflict.',source:'B1',sourceQuote:'Private test manuscript.'},
+       {quote:input[0].text,note:'The accounts conflict.',source:'B1',sourceQuote:'Private test manuscript.'},
        {quote:'Invented draft text.',note:'Unsupported.',source:'B1',sourceQuote:'Private test manuscript.'},
-       {quote:'Unsaved draft excerpt.',note:'Unsupported source.',source:'B2',sourceQuote:'Private test manuscript.'}
+       {quote:input[0].text,note:'Unsupported source.',source:'B2',sourceQuote:'Private test manuscript.'}
       ].reverse()}):'A test suggestion.';
       return {choices:[{message:{content},finish_reason:'stop'}]};
      }}});
@@ -37,7 +38,7 @@ for(const environment of ['staging','production'])test(environment+' registratio
  }));
  t.after(()=>mf.dispose());
  const db=await mf.getD1Database('DB');
- for(const file of ['0001_staging.sql','0002_shared_studio.sql']){
+ for(const file of ['0001_staging.sql','0002_shared_studio.sql','0003_continuity_checkpoints.sql']){
   const migration=await readFile(new URL('./cloudflare/migrations/'+file,import.meta.url),'utf8');
   await db.batch(migration.trim().split(';').map(sql=>sql.trim()).filter(Boolean).map(sql=>db.prepare(sql)));
  }
@@ -125,16 +126,30 @@ for(const environment of ['staging','production'])test(environment+' registratio
  assert.equal(ai.message.content,'A test suggestion.');
  assert.deepEqual(ai.sources,[{ref:'B1',title:'Opening'}]);
  await relogin(route+'/studio-ai',{...aiRequest,includeBranch:false});
- const editorial={draftId:draft.id,draft:aiRequest.draft,editorialMode:'continuity',includeBranch:false,stream:true};
+ const editorial={draftId:draft.id,draft:'Original body',editorialMode:'continuity',stream:true,continuityAction:'start'};
  await owner(route+'/studio-ai',editorial,404);
  const [started,checked,...unexpected]=await relogin(route+'/studio-ai',editorial);
- assert.deepEqual(started,{type:'start',total:1,branchCount:1});
+ assert.deepEqual(started,{type:'start',total:1,branchCount:1,checkpoint:{
+  id:started.checkpoint.id,completed:0,total:1,branchCount:1,batches:[]
+ }});
  assert.equal(checked.type,'batch');
  assert.equal(checked.completed,1);
  assert.deepEqual(unexpected,[]);
  assert.deepEqual(checked.findings,[{quote:editorial.draft,note:'The accounts conflict.',replacement:'',source:'B1',sourceQuote:'Private test manuscript.'}]);
  assert.equal(checked.sources[0].title,'Opening · Revision 1');
+ const reload={...editorial,continuityAction:'status'};
+ const {checkpoint}=await relogin(route+'/studio-ai',reload);
+ assert.equal(checkpoint.id,started.checkpoint.id);
+ assert.equal(checkpoint.completed,1);
+ assert.deepEqual(checkpoint.batches[0].sources,checked.sources);
+ await owner(route+'/studio-ai',reload,404);
+ assert.deepEqual(await relogin(route+'/studio-ai',{...reload,draft:'Changed draft'}),{changed:true,checkpoint:null});
+ await relogin(route+'/studio-ai',{...reload,draft:'Changed draft',continuityAction:'resume',checkpointId:checkpoint.id},409);
+ const resumed=await relogin(route+'/studio-ai',{...reload,continuityAction:'resume',checkpointId:checkpoint.id});
+ assert.equal(resumed.length,1);
+ assert.deepEqual(resumed[0].checkpoint,checkpoint);
  const calls=(await db.prepare('SELECT model,params FROM test_ai ORDER BY rowid').all()).results;
+ assert.equal(calls.length,3);
  const requestWithBranch=JSON.parse(calls[0].params);
  const sent=JSON.parse(requestWithBranch.messages[1].content);
  assert.equal(calls[0].model,'@cf/qwen/qwen3.8-27b');
