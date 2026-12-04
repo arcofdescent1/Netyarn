@@ -38,7 +38,7 @@ function text(value,limit){
 }
 
 const branchPath=`WITH RECURSIVE path(id,parent,depth) AS (
-  SELECT id,parent,0 FROM pages WHERE project=? AND id=? AND status='published'
+  SELECT id,parent,0 FROM site_visible_pages WHERE project=? AND id=? AND status='published'
   UNION ALL SELECT p.id,p.parent,path.depth+1 FROM pages p JOIN path ON p.id=path.parent
   WHERE p.project=? AND p.status='published' AND path.depth<500
  )`;
@@ -86,7 +86,7 @@ function continuityBatches(branch,draft){
 async function continuityBatch({env,db,project,draft,batch,index,branchCount,signal}){
  const rows=batch.length?await db.all(`SELECT j.key AS position,p.id,p.title,p.version,
   substr(p.body,json_extract(j.value,'$.start'),json_extract(j.value,'$.length')) AS text
-  FROM json_each(?) j JOIN pages p ON p.id=json_extract(j.value,'$.id')
+  FROM json_each(?) j JOIN site_visible_pages p ON p.id=json_extract(j.value,'$.id')
   WHERE p.project=? AND p.status='published' AND p.version=json_extract(j.value,'$.version')
   ORDER BY CAST(j.key AS INTEGER)`,JSON.stringify(batch),project.id):[];
  if(rows.length!==batch.length)throw fault(409,'A published page changed during the check. Run it again to use the latest revisions.');
@@ -256,7 +256,7 @@ export async function runHostedStudioAi({env,db,project,role,user,data,limit,sig
   if(!uuid.test(parent))throw fault(404,'Branch unavailable.');
   if(includeBranch){
    branch=await branchPages(db,project.id,parent,editorial);
-  }else if(!await db.get("SELECT 1 FROM pages WHERE id=? AND project=? AND status='published'",parent,project.id))throw fault(404,'Branch unavailable.');
+  }else if(!await db.get("SELECT 1 FROM site_visible_pages WHERE id=? AND project=? AND status='published'",parent,project.id))throw fault(404,'Branch unavailable.');
  }
 
  if(data.editorialMode==='continuity'){

@@ -7,7 +7,7 @@ const staff=['owner','steward'];
 const uuid=()=>crypto.randomUUID();
 
 export function hostedProjectStudio(db){
- const byPage=(project,id)=>db.get('SELECT * FROM pages WHERE project=? AND id=?',project,id||'');
+ const byPage=(project,id)=>db.get('SELECT * FROM site_visible_pages WHERE project=? AND id=?',project,id||'');
  const checkpointList=id=>db.all('SELECT id,label,created FROM draft_checkpoints WHERE draft=? ORDER BY created DESC,rowid DESC',id);
  const mine=(project,account,id)=>db.get('SELECT * FROM drafts WHERE project=? AND owner=? AND id=?',project,account,id);
  const requireRole=(role,roles)=>{if(!roles.includes(role))throw fault(403,'Your project role cannot do that.');};
@@ -140,12 +140,12 @@ export function hostedProjectStudio(db){
   const page=await byPage(project.id,requireId(data.page));
   if(!page||!(page.status==='published'||staff.includes(role)&&page.status==='pending'))throw fault(404,'Page unavailable.');
   const parent=data.parent?requireId(data.parent):null;
-  if(parent&&!await db.get('SELECT 1 FROM project_critiques WHERE id=? AND page=? AND project=?',parent,page.id,project.id))throw fault(404,'Reply unavailable.');
+  if(parent&&!await db.get('SELECT 1 FROM site_visible_critiques WHERE id=? AND page=? AND project=?',parent,page.id,project.id))throw fault(404,'Reply unavailable.');
   const body=draftText(data.body,'critique',5000).trim();
   if(!body)throw fault(400,'Write a critique before posting.');
   const guard=accessClause(project.id,user.id,page.status==='pending'?staff:reviewers);
   const result=await db.run(`INSERT INTO project_critiques SELECT ?,?,?,?,?,?,? WHERE ${guard.query}
-   AND EXISTS (SELECT 1 FROM pages WHERE id=? AND status=?)`,uuid(),project.id,page.id,user.id,parent,body,Date.now(),...guard.values,page.id,page.status);
+   AND EXISTS (SELECT 1 FROM site_visible_pages WHERE id=? AND status=?)`,uuid(),project.id,page.id,user.id,parent,body,Date.now(),...guard.values,page.id,page.status);
   if(!result.meta.changes)throw fault(409,'The page or permissions changed.');
   return {ok:true};
  }
@@ -155,7 +155,7 @@ export function hostedProjectStudio(db){
   if(!Number.isInteger(stars)||stars<1||stars>5)throw fault(400,'Choose a rating from 1 to 5.');
   const page=requireId(data.page),guard=accessClause(project.id,user.id,[...reviewers,'reader']);
   const result=await db.run(`INSERT INTO project_ratings SELECT ?,?,? WHERE ${guard.query}
-   AND EXISTS (SELECT 1 FROM pages WHERE id=? AND project=? AND status='published')
+   AND EXISTS (SELECT 1 FROM site_visible_pages WHERE id=? AND project=? AND status='published')
    ON CONFLICT(page,account) DO UPDATE SET stars=excluded.stars`,page,user.id,stars,...guard.values,page,project.id);
   if(!result.meta.changes)throw fault(404,'Page unavailable.');
   return {ok:true};

@@ -2,7 +2,8 @@
 
 function stagingHeader(){
  sharedNavigation.innerHTML=(sharedAccount?sharedAction('#shared','Workshop','git-fork',''):'')+
-  sharedAction('#shared/explore','Explore','compass','');
+  sharedAction('#shared/explore','Explore','compass','')+
+  (sharedAccount&&sharedSiteAdmin?sharedAction('#shared/admin','Admin inbox','shield-check',''):'');
  for(const node of sharedHeaderNodes)if(node)node.hidden=true;
  inboxEnvelope.hidden=true;
  sharedBell.hidden=true;
@@ -61,6 +62,7 @@ async function renderStaging(view,current,section,id,tab,item,revision){
  }
  view.innerHTML='<p role="status">Opening Netyarn…</p>';
  try{
+  if(section==='admin'){await renderSiteAdmin(view,current,id,tab);return;}
   let html;
   if(section==='explore')html=stagingExplore(await sharedRequest('discover'));
   else if(section==='profile'){

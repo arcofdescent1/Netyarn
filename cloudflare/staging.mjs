@@ -1,5 +1,6 @@
 import {hostedProjectStudio} from './shared-studio.mjs';
 import {runHostedStudioAi} from './studio-ai.mjs';
+import {claimSiteAdminEnrollment,isSiteAdmin,siteAdminInbox,submitSiteReport} from './site-admin.mjs';
 const encoder=new TextEncoder();
 const minute=60000;
 const roles=['reader','reviewer','contributor','steward'];
@@ -132,7 +133,8 @@ async function issueSession(db,env,user,prior,extra={}){
  if(prior)statements.unshift(db.stmt('DELETE FROM sessions WHERE proof=?',prior));
  const results=await db.batch(statements);
  if(!results.at(-1).meta.changes)throw fault(401,'Sign in with your current password.');
- return json({account:accountView(user),...extra},200,{'Set-Cookie':sessionCookie(env,raw,expiry)});
+ await claimSiteAdminEnrollment(db,user);
+ return json({account:accountView(user),siteAdmin:await isSiteAdmin(db,user),...extra},200,{'Set-Cookie':sessionCookie(env,raw,expiry)});
 }
 async function checkPassword(user,value){
  const actual=await passwordHash(passwordOf(value),user?.salt||'staging-account-timing-salt');
@@ -184,7 +186,7 @@ async function finishCode(db,row,change,values,revoke=false){
 
 async function publicProject(db,id){
  return db.get(`SELECT p.* FROM projects p WHERE p.id=? AND p.audience='Public' AND
-  EXISTS (SELECT 1 FROM pages r WHERE r.project=p.id AND r.parent IS NULL AND r.status='published')`,id);
+  EXISTS (SELECT 1 FROM site_visible_pages r WHERE r.project=p.id AND r.parent IS NULL AND r.status='published')`,id);
 }
 async function projectAccess(db,id,user){
  const project=await db.get(`SELECT p.*,m.role AS membership FROM projects p
@@ -196,12 +198,14 @@ async function projectAccess(db,id,user){
 }
 async function projectPages(db,id,user='',staff=false){
  const rows=await db.all(`SELECT p.*,a.name authorName,a.handle authorHandle,
+  EXISTS(SELECT 1 FROM site_hidden_images WHERE page=p.id) AS hide_image,
   (SELECT AVG(stars) FROM project_ratings WHERE page=p.id) rating_average,
   (SELECT COUNT(*) FROM project_ratings WHERE page=p.id) rating_count,
   (SELECT stars FROM project_ratings WHERE page=p.id AND account=?) rating_mine
-  FROM pages p JOIN accounts a ON a.id=p.author WHERE p.project=?
+  FROM site_visible_pages p JOIN accounts a ON a.id=p.author WHERE p.project=?
    AND (p.status='published' OR p.author=? OR ?=1) ORDER BY p.created,p.id`,user,id,user,Number(staff));
- return rows.map(({metadata,rating_average,rating_count,rating_mine,...page})=>({...page,...JSON.parse(metadata),
+ return rows.map(({metadata,hide_image,rating_average,rating_count,rating_mine,...page})=>({...page,...JSON.parse(metadata),
+  ...(hide_image?{image:'',alt:''}:{}),
   hidden:0,rating:{average:Math.round((rating_average||0)*10)/10,count:rating_count,mine:rating_mine||0}}));
 }
 async function publicRead(db,id,selected){
@@ -219,8 +223,8 @@ async function projectDetail(db,id,user){
  const {project,role,member}=await projectAccess(db,id,user);
  const owner=role==='owner',staff=owner||role==='steward';
  const pages=await projectPages(db,id,member?user.id:'',staff);
- const critiques=await db.all(`SELECT c.*,a.name authorName,a.handle authorHandle FROM project_critiques c
-  JOIN accounts a ON a.id=c.author JOIN pages p ON p.id=c.page
+ const critiques=await db.all(`SELECT c.*,a.name authorName,a.handle authorHandle FROM site_visible_critiques c
+  JOIN accounts a ON a.id=c.author JOIN site_visible_pages p ON p.id=c.page
   WHERE c.project=? AND (p.status='published' OR p.author=? OR ?=1) ORDER BY c.created,c.id`,id,member?user.id:'',Number(staff));
  const drafts=await hostedProjectStudio(db).drafts(id,user.id,member);
  const emailInvitations=owner?await db.all(`SELECT id,email,role,expires FROM email_invites WHERE project=?
@@ -304,7 +308,7 @@ async function stageRequest(request,env,deliver){
   catch(error){console.warn('Support alert is queued',error.name);}
   return json({reference},201);
  }
- if(operation==='session'&&!post)return json({account:user?accountView(user):null,environment:environmentOf(env),studioAi:Boolean(env.AI),
+ if(operation==='session'&&!post)return json({account:user?accountView(user):null,environment:environmentOf(env),studioAi:Boolean(env.AI),siteAdmin:await isSiteAdmin(db,user),
   ...(productionMode(env)?{emailVerified:Boolean(user?.email_verified)}:{})});
  if(operation==='register'&&post){
   const data=await boundedJson(request);
@@ -383,10 +387,19 @@ async function stageRequest(request,env,deliver){
  if(operation==='discover'&&!post){
   const projects=await db.all(`SELECT p.id,p.title,p.kind,p.summary,a.name authorName,a.handle FROM projects p
    JOIN accounts a ON a.id=p.owner WHERE p.audience='Public'
-   AND EXISTS(SELECT 1 FROM pages r WHERE r.project=p.id AND r.parent IS NULL AND r.status='published') ORDER BY p.created DESC LIMIT 100`);
+   AND EXISTS(SELECT 1 FROM site_visible_pages r WHERE r.project=p.id AND r.parent IS NULL AND r.status='published') ORDER BY p.created DESC LIMIT 100`);
   return json({projects:projects.map(project=>({...project,tags:[],followed:false,storyFollowed:false})),writers:[],authors:[]});
  }
  if(!user)throw fault(401,'Sign in to your Netyarn account.');
+ const adminRoute=/^admin(?:\/(support|report)\/([a-f0-9-]+))?$/.exec(operation);
+ if(adminRoute){
+  const [,category,id]=adminRoute,query=new URL(request.url).searchParams;
+  if(post&&!category)throw fault(405,'Choose a request or report.');
+  return json(await siteAdminInbox(db,{admin:user,category,id,filter:{
+   category:choose(query.get('category')||'all',['all','support','report'],'category'),
+   state:choose(query.get('state')||'open',['all','open','closed'],'state')
+  },data:post?await boundedJson(request):undefined}));
+ }
  if(productionMode(env)&&!user.email_verified&&!['auth-security','auth-email-start','auth-email-confirm','profile'].includes(operation))throw fault(403,'Confirm your email to open the Workshop.');
  if(operation==='auth-security'&&!post)return json({email:user.email||'',verified:Boolean(user.email_verified),method:'',phone:''});
  if(operation==='auth-email-start'&&post){
@@ -403,7 +416,9 @@ async function stageRequest(request,env,deliver){
   if(!/^[a-f0-9]{48}$/.test(data.challenge||''))throw fault(400,'Start email verification again.');
   const row=await codeCheck(db,env,user,'email',data);
   await finishCode(db,row,'UPDATE accounts SET email=?,email_verified=1 WHERE id=?',[row.email,user.id]);
-  return json({ok:true});
+  const verified={...user,email:row.email,email_verified:1};
+  await claimSiteAdminEnrollment(db,verified);
+  return json({ok:true,siteAdmin:await isSiteAdmin(db,verified)});
  }
  if(operation==='profile'&&!post)return json({account:accountView(user),tags:[],avatar:null});
  if(operation==='profile'&&post){
@@ -436,6 +451,11 @@ async function stageRequest(request,env,deliver){
  const target=/^project\/([a-f0-9-]{36})(?:\/([a-z-]+))?$/.exec(operation);
  if(target){
   const [,id,action]=target;
+  if(post&&action==='site-report'){
+   const access=await projectAccess(db,id,user);
+   return json(await submitSiteReport(db,{...access,user,data:await boundedJson(request),
+    limit:()=>rate(db,'site-report:'+user.id,8)}),201);
+  }
   if(post&&action==='studio-ai'){
    const access=await projectAccess(db,id,user);
    const result=await runHostedStudioAi({env,db,...access,user,data:await boundedJson(request),signal:request.signal,limit:async(resuming)=>{
@@ -492,7 +512,8 @@ export function createStagingWorker(deliver=sendResend){
    db.stmt('DELETE FROM auth_codes WHERE expires<=?',now),
    db.stmt('DELETE FROM email_invites WHERE expires<=?',now),
     db.stmt('DELETE FROM rate_limits WHERE window<?',Math.floor(now/(15*minute))-2),
-    db.stmt('DELETE FROM continuity_checks WHERE updated<?',now-30*24*60*minute)
+    db.stmt('DELETE FROM continuity_checks WHERE updated<?',now-30*24*60*minute),
+    db.stmt('DELETE FROM site_admin_enrollments WHERE expires<=?',now)
   ]);
   if(env.SUPPORT_INBOX){
    const pending=await db.all('SELECT id FROM support_requests WHERE alert_sent IS NULL AND alert_next<=? ORDER BY alert_next,received LIMIT 5',now);

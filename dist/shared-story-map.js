@@ -51,7 +51,7 @@ function sharedMapDetail(context,page,mode){
    (next.length>mapColumns?'<small>Use the continuation range on the map to browse the rest.</small>':'')+
    (!next.length?'<p class="muted">No published continuations yet.</p>':'')+'</div>';
  }else{
-  content=sharedManuscript(page,'shared-map')+sharedEditionRights(project,page);
+  content=sharedManuscript(page,'shared-map')+sharedEditionRights(project,page)+hostedSiteReport(project,page);
  }
  return '<aside class="panel map-detail" id="page-detail" tabindex="-1">'+
   '<div class="map-panel-heading"><small>SELECTED PAGE</small><h3>'+esc(page.t)+'</h3><p class="muted">'+esc(page.a)+' · Revision '+page.version+'</p></div>'+

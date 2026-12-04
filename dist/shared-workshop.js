@@ -1,7 +1,7 @@
 'use strict';
 
 let hostedStudioAiEnabled=false;
-let sharedStaging=false,sharedProduction=false,sharedEmailVerified=false;
+let sharedStaging=false,sharedProduction=false,sharedEmailVerified=false,sharedSiteAdmin=false;
 let sharedAccount=null, sharedReady=false, sharedError='', sharedRenderId=0;
 let sharedServiceMissing=false;
 const sharedRoot='#shared';
@@ -217,7 +217,8 @@ function sharedCritiques(project,page,threads=sharedCritiqueThreads(project)){
  }
  function thread(parent,depth=0){
   return (threads.get(parent)||[]).map(critique=>'<article class="row shared-critique" style="--critique-depth:'+Math.min(depth,4)+'">'+
-   '<strong>'+sharedIdentity(critique.authorName,critique.authorHandle)+'</strong><p>'+esc(critique.body)+'</p>'+(canCritique?critiqueForm(critique):'')+'</article>'+
+   '<strong>'+sharedIdentity(critique.authorName,critique.authorHandle)+'</strong><p>'+esc(critique.body)+'</p>'+(canCritique?critiqueForm(critique):'')+
+   hostedSiteReport(project,page,critique)+'</article>'+
    thread(critique.id,depth+1)).join('');
  }
  return thread(page.id)+(canCritique?critiqueForm():'');
@@ -253,7 +254,7 @@ function sharedStory(project){
    sharedManuscript(page,'shared')+
    '<div class="actions">'+(isWriter?sharedAction(sharedPath(project.id,'draft')+'/'+page.id,'Write continuation','plus'):'')+
   (!sharedStaging&&page.author!==sharedAccount.id?sharedAction(sharedPath(project.id,'report')+'/'+page.id,'Report page','flag'):'')+'</div>'+
-  sharedEditionRights(project,page)+sharedCritiques(project,page,threads)+'</article>'+
+  hostedSiteReport(project,page)+sharedEditionRights(project,page)+sharedCritiques(project,page,threads)+'</article>'+
    (byParent.get(page.id)||[]).map(child=>card(child,depth+1)).join('');
  }
  const starter=project.drafts.find(draft=>draft.parent===null&&!draft.revision_of);
@@ -741,6 +742,16 @@ render=function(){
 };
 async function sharedSubmit(form,submitter){
  const operation=form.dataset.sharedForm, values=Object.fromEntries(new FormData(form));
+ if(!updatePasswordConfirmation(form)){form.reportValidity();return;}
+ if(operation==='site-admin-decision'){
+  await sharedRequest('admin/'+form.dataset.category+'/'+form.dataset.caseId,values);
+  render();notify('Decision recorded.');return;
+ }
+ if(operation==='site-report'){
+  const kind=values.kind==='Page'?'page':values.kind==='Illustration'?'image':'critique';
+  const {reference}=await sharedRequest('project/'+form.dataset.project+'/site-report',{...values,kind,page:form.dataset.page});
+  form.reset();form.querySelector('[data-site-report-result]').textContent='Report sent. Reference '+reference+'.';return;
+ }
  if(operation==='follow-author'){await sharedRequest(operation,values);render();return;}
  if(operation==='reader-follow'||operation==='reader-feedback'){
   const id=form.dataset.project;
@@ -756,6 +767,7 @@ async function sharedSubmit(form,submitter){
  if(operation==='register'||operation==='login'){
   if(sharedStaging&&!sharedProduction&&operation==='register'&&sharedArgs()[0]==='join')values.invite=sharedArgs()[1];
   const modal=authModalState,result=await sharedRequest(operation,values);
+  sharedSiteAdmin=Boolean(result.siteAdmin);
   if(modal!==authModalState||modal.route!==location.hash){
    if(result.account){sharedAccount=result.account;render();}
    return;
@@ -768,7 +780,7 @@ async function sharedSubmit(form,submitter){
   return;
  }
  if(operation==='logout'){
-  await sharedRequest('logout',{});closeSharedMessenger();messengerDrafts.clear();sharedAccount=null;sharedError='';go('home');return;
+  await sharedRequest('logout',{});closeSharedMessenger();messengerDrafts.clear();sharedAccount=null;sharedSiteAdmin=false;sharedError='';go('home');return;
  }
  if(operation==='dismiss-suggestion'){await sharedRequest(operation,values);render();return;}
  if(operation==='bridge-preferences'){
@@ -858,7 +870,7 @@ document.addEventListener('submit',async event=>{
  finally{buttons.forEach(button=>button.disabled=false);}
 });
 render();
-sharedRequest('session').then(data=>{sharedAccount=data.account;hostedStudioAiEnabled=Boolean(data.studioAi);sharedProduction=data.environment==='production';sharedStaging=sharedProduction||data.environment==='staging';sharedEmailVerified=Boolean(data.emailVerified);}).catch(error=>{
+sharedRequest('session').then(data=>{sharedAccount=data.account;hostedStudioAiEnabled=Boolean(data.studioAi);sharedProduction=data.environment==='production';sharedStaging=sharedProduction||data.environment==='staging';sharedEmailVerified=Boolean(data.emailVerified);sharedSiteAdmin=Boolean(data.siteAdmin);}).catch(error=>{
  sharedServiceMissing=error.status===404;
  if(!sharedServiceMissing)sharedError='The shared service is unavailable. The browser demo is still available.';
 }).finally(()=>{sharedReady=true;render();});

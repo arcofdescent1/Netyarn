@@ -28,6 +28,7 @@ for(const environment of ['staging','production'])test(environment+' registratio
      }}});
     }};`},
    {type:'ESModule',path:'cloudflare/staging.mjs',contents:workerSource},
+   {type:'ESModule',path:'cloudflare/site-admin.mjs',contents:await readFile(new URL('./cloudflare/site-admin.mjs',import.meta.url),'utf8')},
    {type:'ESModule',path:'cloudflare/shared-studio.mjs',contents:await readFile(new URL('./cloudflare/shared-studio.mjs',import.meta.url),'utf8')},
    {type:'ESModule',path:'cloudflare/studio-ai.mjs',contents:await readFile(new URL('./cloudflare/studio-ai.mjs',import.meta.url),'utf8')},
    {type:'CommonJS',path:'shared-draft-fields.cjs',contents:await readFile(new URL('./shared-draft-fields.cjs',import.meta.url),'utf8')}
@@ -38,7 +39,7 @@ for(const environment of ['staging','production'])test(environment+' registratio
  }));
  t.after(()=>mf.dispose());
  const db=await mf.getD1Database('DB');
- for(const file of ['0001_staging.sql','0002_shared_studio.sql','0003_continuity_checkpoints.sql','0004_support_requests.sql','0005_support_alerts.sql','0006_terms_acceptances.sql']){
+ for(const file of ['0001_staging.sql','0002_shared_studio.sql','0003_continuity_checkpoints.sql','0004_support_requests.sql','0005_support_alerts.sql','0006_terms_acceptances.sql','0007_site_admin.sql','0008_admin_enrollments.sql']){
   const migration=await readFile(new URL('./cloudflare/migrations/'+file,import.meta.url),'utf8');
   await db.batch(migration.trim().split(';').map(sql=>sql.trim()).filter(Boolean).map(sql=>db.prepare(sql)));
  }
@@ -84,6 +85,11 @@ for(const environment of ['staging','production'])test(environment+' registratio
  if(production)await visitor('register',create('denied',''),400);
  else await visitor('register',create('denied','denied@example.test'),403);
  const signup=await owner('register',create('owner','owner@example.test',production?{}:{stagingCode:'disposable-staging-code'}));
+ const admin=client();
+ const adminSignup=await admin('register',create('qa-admin','qa-admin@example.test',production?{}:{stagingCode:'disposable-staging-code'}));
+ await db.prepare('INSERT INTO site_admin_enrollments VALUES (?,?,?)').bind('qa-admin','qa-admin@example.test',Date.now()+60000).run();
+ assert.equal((await admin('session')).siteAdmin,false);
+ await db.prepare('INSERT INTO site_admin_enrollments VALUES (?,?,?)').bind('owner','wrong-email@example.test',Date.now()+60000).run();
  assert.equal(await db.prepare('SELECT version FROM terms_acceptances WHERE account=?').bind(signup.account.id).first('version'),'2026-12-04');
  assert.match(signup.verification.id,/^[a-f0-9]{48}$/);
  const signupMessage=await db.prepare('SELECT subject FROM test_mail WHERE email=? ORDER BY rowid DESC LIMIT 1').bind('owner@example.test').first();
@@ -98,6 +104,20 @@ for(const environment of ['staging','production'])test(environment+' registratio
   await client('auth-email-confirm',{challenge:challenge.id,code},400);
  }
  await verify(owner,'owner@example.test',signup.verification);
+ await verify(admin,'qa-admin@example.test',adminSignup.verification);
+ assert.equal((await admin('session')).siteAdmin,true);
+ assert.equal(await db.prepare('SELECT 1 FROM site_admin_enrollments WHERE handle=?').bind('qa-admin').first(),null);
+ assert.equal((await owner('session')).siteAdmin,false);
+ await visitor('admin',undefined,401);
+ await owner('admin',undefined,403);
+ await owner('admin/support/'+reference,undefined,403);
+ await owner('admin/support/'+reference,{decision:'resolve',reason:'Unauthorized action',lastEvent:''},403);
+ const inbox=await admin('admin');
+ assert.ok(inbox.items.some(item=>item.id===reference));
+ assert.equal((await admin('admin/support/'+reference)).item.message,help.message);
+ await admin('admin/support/'+reference,{decision:'resolve',reason:'Request reviewed and answered.',lastEvent:''});
+ assert.equal((await admin('admin/support/'+reference)).events[0].handle,'qa-admin');
+ await admin('admin/support/'+reference,{decision:'resolve',reason:'Stale action.',lastEvent:''},409);
  const {id}=await owner('projects',seed,201);
  await visitor('project/'+id,undefined,401);
  assert.deepEqual((await visitor('discover')).projects,[]);
@@ -196,6 +216,17 @@ for(const environment of ['staging','production'])test(environment+' registratio
  await owner(route+'/review',{page:submitted.page,version:1,decision:'published'});
  const published=(await relogin(route)).project.pages.find(page=>page.id===submitted.page);
  assert.equal(published.body,'Original body');
+ await owner(route+'/settings',{audience:'Public'});
+ const report=await owner(route+'/site-report',{page:submitted.page,kind:'page',reason:'Please review the published continuation.'},201);
+ const reportPath='admin/report/'+report.reference;
+ assert.equal((await admin(reportPath)).item.body,'Original body');
+ await admin(reportPath,{decision:'hide',reason:'Hidden during the site review.',lastEvent:''});
+ assert.ok(!(await owner(route)).project.pages.some(page=>page.id===submitted.page));
+ const publicPath='public-story/'+id+'/'+submitted.page;
+ assert.equal((await visitor(publicPath)).unavailable,true);
+ const event=(await admin(reportPath)).events[0];
+ await admin(reportPath,{decision:'restore',reason:'Review completed.',lastEvent:event.id});
+ assert.equal((await visitor(publicPath)).page.id,submitted.page);
  assert.equal(published.parent,parent);
  assert.equal(published.notes,undefined);
  await relogin(route+'/critique',{page:published.id,body:'Works well.'});

@@ -14,6 +14,7 @@ const hostedAi=process.argv.includes('--hosted-ai');
 const hostedEditorial=process.argv.includes('--hosted-editorial');
 const hostedStudio=hostedAi||hostedEditorial||process.argv.includes('--hosted-studio');
 const hostedFooter=process.argv.includes('--hosted-footer');
+const hostedAdmin=process.argv.includes('--hosted-admin');
 const localBridge='http://127.0.0.1:4189';
 
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -105,7 +106,7 @@ async function main(){
   api=createSharedApi({filename:':memory:',origin,sendJson,deliver:async message=>deliveries.push(message),async requestBytes(req){
    const chunks=[];for await(const chunk of req)chunks.push(chunk);return Buffer.concat(chunks);
   }});
-  if(hostedStudio||hostedFooter)origin='https://netyarn-staging.dseppi.workers.dev';
+  if(hostedStudio||hostedFooter||hostedAdmin)origin='https://netyarn-staging.dseppi.workers.dev';
   const chromeArgs=['--headless','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+temp];
   browser=spawn(process.env.NETYARN_QA_CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe',
    [...chromeArgs,'about:blank'],{windowsHide:true,stdio:['ignore','ignore','pipe']});
@@ -168,6 +169,8 @@ async function main(){
       field.value=value;
       if(field.name==='audience')field.dispatchEvent(new Event('change',{bubbles:true}));
      }
+     const confirmation=form.querySelector('[data-password-confirmation]');
+     if(confirmation){confirmation.value=form.elements.password.value;confirmation.dispatchEvent(new Event('input',{bubbles:true}));}
      const submit=form.querySelector(${JSON.stringify(button)});
      form.requestSubmit(submit);
     })()`);
@@ -198,6 +201,35 @@ async function main(){
    return {evaluate,open,click,form,register,text,waitFor,reload,viewport};
   }
 
+  if(hostedAdmin){
+   const admin=await client(),member=await client();
+   await admin.open('#shared');
+   await admin.click('#account-auth [data-shared-auth=register]');
+   await admin.waitFor('[data-password-confirmation]');
+   assert.deepEqual(await admin.evaluate(`(()=>{
+    const form=document.querySelector('#account-auth form'),password=form.elements.password,repeat=form.querySelector('[data-password-confirmation]');
+    password.value='short';repeat.value='mismatch';repeat.dispatchEvent(new Event('input',{bubbles:true}));
+    const failed=[password.checkValidity(),repeat.checkValidity(),form.querySelector('#auth-password-match').textContent];
+    password.value='A long test password';repeat.value=password.value;repeat.dispatchEvent(new Event('input',{bubbles:true}));
+    return [failed,password.checkValidity(),repeat.checkValidity(),form.querySelector('#auth-password-match').textContent,new FormData(form).has('passwordConfirmation')];
+   })()`),[[false,false,'Passwords do not match.'],true,true,'Passwords match.',false]);
+   await admin.click('#account-auth [data-shared-auth=login]');
+   await admin.form('login',{handle:process.env.NETYARN_QA_ADMIN_HANDLE,password:process.env.NETYARN_QA_ADMIN_PASSWORD});
+   await admin.click('#main-navigation a[href="#shared/admin"]');
+   await admin.waitFor('a[href="#shared/admin/support/'+process.env.NETYARN_QA_CASE+'"]');
+   await admin.click('a[href="#shared/admin/support/'+process.env.NETYARN_QA_CASE+'"]');
+   await admin.text('Disposable admin queue browser fixture');
+   await admin.form('site-admin-decision',{decision:'resolve',reason:'Browser verification complete.'});
+   await admin.text('Browser verification complete.');
+   await member.open('#shared');
+   await member.form('login',{handle:process.env.NETYARN_QA_MEMBER_HANDLE,password:process.env.NETYARN_QA_ADMIN_PASSWORD});
+   await member.text('New project');
+   assert.equal(await member.evaluate(`Boolean(document.querySelector('#main-navigation a[href="#shared/admin"]'))`),false);
+   await member.open('#shared/admin/support/'+process.env.NETYARN_QA_CASE);
+   await member.text('Admin access is required.');
+   console.log('Staging verified password checks, private admin navigation, support resolution and history, and direct-link denial for a regular member.');
+   return;
+  }
   if(hostedFooter){
    const guest=await client();
    await guest.viewport(1440,1000);

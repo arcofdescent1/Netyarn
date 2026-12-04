@@ -21,9 +21,32 @@ const authSwitch=(mode,label)=>'<button type="button" class="auth-switch" data-s
 const authLocal=()=>['localhost','127.0.0.1','[::1]'].includes(location.hostname)?
  '<p class="auth-hint">Local preview delivers codes to the developer outbox.</p>':'';
 function authPassword(label='Password',fresh=false){
- return '<label>'+label+'<div class="auth-password"><input name="password" type="password" required '+(fresh?'minlength="12" ':'')+
-  'maxlength="200" autocomplete="'+(fresh?'new-password':'current-password')+'">'+
-  '<button type="button" class="icon-button" data-auth-password aria-label="Show password">'+lucideIcon('eye')+'</button></div></label>';
+ const group=(name,attrs)=>'<label>'+name+'<span class="auth-password"><input type="password" required maxlength="200" '+attrs+'>'+
+  '<button type="button" class="icon-button" data-auth-password data-password-label="'+name.toLowerCase()+
+  '" aria-label="Show '+name.toLowerCase()+'">'+lucideIcon('eye')+'</button></span></label>';
+ const password=group(label,'name="password" autocomplete="'+(fresh?'new-password':'current-password')+'"'+
+  (fresh?' minlength="12" aria-describedby="auth-password-length"':''));
+ if(!fresh)return password;
+ return password+'<p id="auth-password-length" class="auth-hint auth-password-check" aria-live="polite">Use 12 to 200 characters.</p>'+
+  group('Confirm password','autocomplete="new-password" data-password-confirmation aria-describedby="auth-password-match"')+
+  '<p id="auth-password-match" class="auth-hint auth-password-check" aria-live="polite">Retype your password.</p>';
+}
+function updatePasswordConfirmation(form){
+ const confirmation=form.querySelector('[data-password-confirmation]');
+ if(!confirmation)return true;
+ const password=form.elements.password,value=password.value,repeat=confirmation.value;
+ const lengthOk=value.length>=12&&value.length<=200,matchOk=Boolean(repeat&&repeat===value);
+ password.setCustomValidity(value&&!lengthOk?'Use 12 to 200 characters.':'');
+ confirmation.setCustomValidity(repeat&&!matchOk?'Passwords do not match.':'');
+ for(const [id,valid,label] of [
+  ['auth-password-length',lengthOk,!value?'Use 12 to 200 characters.':lengthOk?'Password length meets the requirement.':'Use 12 to 200 characters.'],
+  ['auth-password-match',matchOk,!repeat?'Retype your password.':matchOk?'Passwords match.':'Passwords do not match.']
+ ]){
+  const status=form.querySelector('#'+id);
+  if(status.textContent!==label)status.innerHTML=valid?iconLabel('check',label):label;
+  status.classList.toggle('met',valid);
+ }
+ return lengthOk&&matchOk;
 }
 function authHandle(){
  return '<label>Handle<input name="handle" required minlength="3" maxlength="30" autocapitalize="none" autocomplete="username" value="'+esc(authModalState.handle||'')+'"></label>';
@@ -47,7 +70,7 @@ function authModalBody(mode,state){
    '<label>Recovery email <small>Private'+(sharedProduction?'':' · optional')+'</small><input name="email" type="email" maxlength="254" autocomplete="email"'+(sharedProduction?' required':'')+'></label>'+
    (sharedStaging&&!sharedProduction?(sharedArgs()[0]==='join'?'<p class="auth-hint">Use the email address that received the invitation.</p>':
     '<label>Staging sign-up code<input name="stagingCode" type="password" required maxlength="128" autocomplete="off"></label>'):'')+
-   authPassword('Password',true)+'<p class="auth-hint">Use at least 12 characters. Confirm your email to enable password recovery.</p>'+
+   authPassword('Password',true)+'<p class="auth-hint">Confirm your email to enable password recovery.</p>'+
    sharedAppearsAs('Your pen name · @handle')+
    (sharedStaging?'<label class="auth-policy-check"><input type="checkbox" name="termsVersion" value="2026-12-04" required>'+
     '<span>I am 18 or older and agree to the <a href="#info/terms" data-auth-policy>Terms of use</a>.</span></label>':'')+
@@ -122,7 +145,12 @@ async function submitAccountSecurity(operation,values){
   case 'auth-disable-start': showAccountAuth('disable-code',{...result,challenge:result.id});break;
   case 'auth-factor-confirm': render();showAccountAuth('recovery-codes',{codes:result.codes});break;
   case 'auth-disable-confirm':
-  case 'auth-email-confirm': if(sharedProduction)sharedEmailVerified=true;authDialog().close();render();notify(operation==='auth-email-confirm'?'Recovery email verified.':'Two-factor verification turned off.');break;
+  case 'auth-email-confirm':
+   if(operation==='auth-email-confirm'){
+    if(sharedProduction)sharedEmailVerified=true;
+    if(sharedStaging)sharedSiteAdmin=Boolean(result.siteAdmin);
+   }
+   authDialog().close();render();notify(operation==='auth-email-confirm'?'Recovery email verified.':'Two-factor verification turned off.');break;
  }
 }
 function accountSecurityPanel(security){
@@ -149,13 +177,17 @@ document.addEventListener('click',async event=>{
   event.preventDefault();
   const input=button.previousElementSibling,visible=input.type==='password';
   input.type=visible?'text':'password';
-  button.setAttribute('aria-label',visible?'Hide password':'Show password');
+  button.setAttribute('aria-label',(visible?'Hide ':'Show ')+button.dataset.passwordLabel);
   button.innerHTML=lucideIcon(visible?'eye-off':'eye');
  }else{
   const status=authDialog().querySelector('[data-auth-status]');
   try{await navigator.clipboard.writeText(authModalState.codes.join('\n'));status.textContent='Recovery codes copied.';}
   catch{status.textContent='Select the codes above and copy them manually.';}
  }
+});
+document.addEventListener('input',event=>{
+ const field=event.target;
+ if(field.matches('#account-auth [name=password], #account-auth [data-password-confirmation]'))updatePasswordConfirmation(field.form);
 });
 document.addEventListener('change',event=>{
  if(!event.target.matches('#account-auth input[name="method"]'))return;
