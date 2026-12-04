@@ -18,7 +18,12 @@ for(const environment of ['staging','production'])test(environment+' registratio
     export default {fetch(request,env){
      return worker.fetch(request,{...env,AI:{async run(model,params){
       await env.DB.prepare('INSERT INTO test_ai(model,params) VALUES (?,?)').bind(model,JSON.stringify(params)).run();
-      return {choices:[{message:{content:'A test suggestion.'},finish_reason:'stop'}]};
+      const content=params.response_format?JSON.stringify({findings:[
+       {quote:'Unsaved draft excerpt.',note:'The accounts conflict.',source:'B1',sourceQuote:'Private test manuscript.'},
+       {quote:'Invented draft text.',note:'Unsupported.',source:'B1',sourceQuote:'Private test manuscript.'},
+       {quote:'Unsaved draft excerpt.',note:'Unsupported source.',source:'B2',sourceQuote:'Private test manuscript.'}
+      ].reverse()}):'A test suggestion.';
+      return {choices:[{message:{content},finish_reason:'stop'}]};
      }}});
     }};`},
    {type:'ESModule',path:'cloudflare/staging.mjs',contents:workerSource},
@@ -119,6 +124,11 @@ for(const environment of ['staging','production'])test(environment+' registratio
  assert.equal(ai.message.content,'A test suggestion.');
  assert.deepEqual(ai.sources,[{ref:'B1',title:'Opening'}]);
  await relogin(route+'/studio-ai',{...aiRequest,includeBranch:false});
+ const editorial={draftId:draft.id,draft:aiRequest.draft,editorialMode:'continuity',includeBranch:false};
+ await owner(route+'/studio-ai',editorial,404);
+ const checked=await relogin(route+'/studio-ai',editorial);
+ assert.deepEqual(checked.findings,[{quote:editorial.draft,note:'The accounts conflict.',replacement:'',source:'B1',sourceQuote:'Private test manuscript.'}]);
+ assert.equal(checked.sources[0].title,'Opening · Revision 1');
  const calls=(await db.prepare('SELECT model,params FROM test_ai ORDER BY rowid').all()).results;
  const requestWithBranch=JSON.parse(calls[0].params);
  const sent=JSON.parse(requestWithBranch.messages[1].content);
@@ -128,6 +138,11 @@ for(const environment of ['staging','production'])test(environment+' registratio
  assert.equal(sent.branch[0].excerpt,'Private test manuscript.');
  assert.doesNotMatch(calls[0].params,/Private notes|Cut line|Original body/);
  assert.equal(JSON.parse(JSON.parse(calls[1].params).messages[1].content).branch,undefined);
+ const checkRequest=JSON.parse(calls[2].params);
+ assert.equal(checkRequest.response_format.type,'json_object');
+ assert.deepEqual(JSON.parse(checkRequest.messages[1].content),[
+  {ref:'DRAFT',text:editorial.draft},{ref:'B1',text:'Private test manuscript.'}
+ ]);
  assert.equal((await owner(route)).project.drafts.length,0);
  await owner(route+'/checkpoint',{id:draft.id,checkpoint:draft.checkpoints[0].id},404);
  const next={id:draft.id,version:draft.version,title:'Branch',body:'Second version'};

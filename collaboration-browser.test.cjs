@@ -11,7 +11,8 @@ const {createSharedApi}=require('./shared-api.cjs');
 const {totp}=require('./account-security.cjs');
 const liveAi=process.argv.includes('--live-ai');
 const hostedAi=process.argv.includes('--hosted-ai');
-const hostedStudio=hostedAi||process.argv.includes('--hosted-studio');
+const hostedEditorial=process.argv.includes('--hosted-editorial');
+const hostedStudio=hostedAi||hostedEditorial||process.argv.includes('--hosted-studio');
 const localBridge='http://127.0.0.1:4189';
 
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -259,7 +260,7 @@ async function main(){
    const before=await position();
    await owner.click('#page-detail a[href*="/draft/"]');
    await owner.waitFor('#writing-studio[open]');
-   await edit(owner,'The second page','The **light** leads them inland.');
+   await edit(owner,'The second page','Mara has owned a silver compass since childhood. The **light** leads them inland.');
    await saved(owner);
    await owner.click('[data-action=studio-close]');
    await owner.waitFor('[data-shared-map]');
@@ -301,6 +302,45 @@ async function main(){
     await owner.click('[data-action=netyarn-ai-apply]');
     await until(()=>owner.evaluate('JSON.parse(studioSession.shared.saved).aiInserted'),'hosted AI insertion autosaved');
     console.log('Live staging Qwen used the current draft and published branch, returned an editable suggestion, and saved disclosure after insertion.');
+   }
+   if(hostedEditorial){
+    const child=await owner.evaluate('[...document.querySelectorAll(".map-page")].find(page=>page.textContent==="The second page").dataset.id');
+    await owner.click('[data-action=shared-map-select][data-id="'+child+'"]');
+    await owner.click('[data-action=shared-map-panel][data-id=continue]');
+    await owner.click('#page-detail a[href*="/draft/"]');
+    await owner.waitFor('#writing-studio[open]');
+    await edit(owner,'Across the pier','Mara has never owned a compass. She carried teh map. Yesterday Mara walk to the pier.');
+    await saved(owner);
+    async function check(area,mode){
+     await owner.click(area+' [data-action=editorial-run][data-id='+mode+']');
+     return until(()=>owner.evaluate(`(()=>{
+      const {request,reports}=studioSession.editorial,report=reports[${JSON.stringify(mode)}];
+      if(!request&&report.message)throw Error(report.message);
+      return !request&&report.generated&&report.findings;
+     })()`),'hosted '+mode,900);
+    }
+    await owner.click('[data-action=studio-tab][data-id=checks]');
+    assert.deepEqual(await owner.evaluate('Object.keys(studioSession.editorial.reports)'),[]);
+    const spelling=await check('#writing-studio','spelling');
+    const typo=spelling.find(item=>/\bteh\b/.test(item.quote)&&/\bthe\b/.test(item.replacement));
+    assert.ok(typo,JSON.stringify(spelling));
+    await owner.click('#writing-studio [data-action=editorial-accept][data-id="'+typo.id+'"]');
+    assert.match(await owner.evaluate('document.querySelector("#studio-body").value'),/carried the map/);
+    await saved(owner);
+    await owner.click('[data-action=studio-submit]');
+    await owner.waitFor('#dialog[open] [data-editorial-results]');
+    assert.deepEqual(await owner.evaluate('Object.keys(studioSession.editorial.reports)'),['spelling']);
+    const grammar=await check('#dialog','grammar');
+    const tense=grammar.find(item=>/\bwalk\b/.test(item.quote)&&/\bwalked\b/.test(item.replacement));
+    assert.ok(tense,JSON.stringify(grammar));
+    await owner.click('#dialog [data-action=editorial-dismiss][data-id="'+tense.id+'"]');
+    const continuity=await check('#dialog','continuity');
+    assert.ok(continuity.some(item=>/never owned a compass/.test(item.quote)&&
+     /silver compass/.test(item.evidence?.quote)&&item.evidence.title==='The second page · Revision 1'),JSON.stringify(continuity));
+    assert.match(await owner.evaluate('document.querySelector("#dialog [data-editorial-results]").textContent'),/The second page · Revision 1/);
+    assert.equal(await owner.evaluate('document.querySelector("#dialog").open'),true);
+    assert.match(await owner.evaluate('document.querySelector("#studio-body").value'),/Mara walk to the pier/);
+    console.log('Live staging verified opt-in hosted spelling in Studio, grammar and branch evidence at submission, accept and dismiss, and no automatic submission.');
    }
    return;
   }

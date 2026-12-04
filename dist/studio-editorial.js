@@ -6,7 +6,8 @@ function editorialState(){
 }
 const editorialButton=(action,label,id='')=>'<button type="button" class="button" data-action="'+action+'" data-id="'+esc(id)+'">'+esc(label)+'</button>';
 function editorialControls(){
- return '<section class="studio-editorial"><h3>NetyarnAI editorial checks</h3><p class="muted">Spelling and grammar use this draft. Continuity also uses published pages on this branch. Run a check when you’re ready.</p>'+
+ return '<section class="studio-editorial"><h3>NetyarnAI editorial checks</h3><p class="muted">Spelling and grammar use this draft. Continuity also uses excerpts from published pages on this branch.'+
+  (canUseHostedStudioAi()?' Choosing a check sends those passages to hosted Qwen.':' Run a check when you’re ready.')+'</p>'+
   '<div class="actions">'+Object.entries(editorialModes).map(([id,label])=>
    editorialButton('editorial-run',label,id)).join('')+'</div><div data-editorial-results></div></section>';
 }
@@ -95,7 +96,8 @@ async function runEditorialCheck(mode){
   (whole.length>excerpt.length?' · first 9,000 characters':'')};
  checks.mode=mode;checks.reports[mode]=report;
  if(!excerpt.trim()){report.message='Write a passage before running this check.';refreshEditorialChecks();return;}
- if(!hasLocalBridge()){
+ const hosted=canUseHostedStudioAi();
+ if(!hosted&&!hasLocalBridge()){
   if(mode==='spelling'){
    report.scope+=' · basic spelling list';
    report.findings=studioChecks(excerpt).filter(item=>item.note==='Possible spelling error').map((item,i)=>
@@ -105,6 +107,22 @@ async function runEditorialCheck(mode){
  }
  const request=new AbortController();checks.request=request;refreshEditorialChecks();
  try{
+  if(hosted){
+   const remote=session.shared;
+   const response=await fetch('/api/shared/project/'+encodeURIComponent(remote.project.id)+'/studio-ai',{
+    method:'POST',headers:{'Content-Type':'application/json'},signal:request.signal,
+    body:JSON.stringify({editorialMode:mode,draft:excerpt,draftId:remote.id,parent:remote.parent,revisionOf:remote.revisionOf})
+   });
+   const output=await response.json();
+   if(!response.ok||!Array.isArray(output.findings))throw Error(output.error||'Qwen did not return a complete check.');
+   if(mode==='continuity')report.scope+=output.branchCount?
+    ' · excerpts from '+output.branchCount+' approved '+(output.branchCount===1?'page':'pages')+' on this branch':
+    ' · no earlier pages on this branch';
+   report.findings=editorialFindings(output.findings,excerpt,offset,
+    [{ref:'DRAFT',title:'Elsewhere in this draft',text:excerpt},...output.sources],mode);
+   report.generated=true;
+   return;
+  }
   const branch=mode==='continuity'?await studioPublishedBranch(session,request.signal):[];
   const recent=branch.slice(-6);
   const sources=[{ref:'DRAFT',title:'Elsewhere in this draft',text:excerpt},...recent.map((page,index)=>({
