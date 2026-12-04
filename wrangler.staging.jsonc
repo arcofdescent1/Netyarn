@@ -11,7 +11,7 @@
     "run_worker_first": ["/api/*"]
   },
   "vars": {
-    "STAGING_ORIGIN": "https://netyarn-staging.dseppi.workers.dev",
+    "CANONICAL_ORIGIN": "https://netyarn-staging.dseppi.workers.dev",
     "RESEND_FROM": "Netyarn <accounts@netyarn.com>"
   },
   "d1_databases": [

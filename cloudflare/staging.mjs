@@ -9,6 +9,9 @@ const hash=async value=>hex(await crypto.subtle.digest('SHA-256',encoder.encode(
 const fault=(status,message)=>Object.assign(new Error(message),{status});
 const json=(body,status=200,headers={})=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store','X-Robots-Tag':'noindex','X-Content-Type-Options':'nosniff',...headers}});
 const accountView=({id,handle,name})=>({id,handle,name});
+const productionMode=env=>env.NETYARN_ENV==='production';
+const environmentOf=env=>productionMode(env)?'production':'staging';
+const productOf=env=>productionMode(env)?'Netyarn':'Netyarn staging';
 function same(a,b){
  const left=encoder.encode(a),right=encoder.encode(b);
  return left.byteLength===right.byteLength&&crypto.subtle.timingSafeEqual(left,right);
@@ -41,29 +44,30 @@ async function passwordHash(password,salt){
  return hex(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:encoder.encode(salt),iterations:100000},key,256));
 }
 async function proofFor(env,id,code){
- if(!env.CODE_SECRET)throw fault(503,'Account verification is awaiting staging configuration.');
+ if(!env.CODE_SECRET)throw fault(503,'Account verification is awaiting configuration.');
  const key=await crypto.subtle.importKey('raw',encoder.encode(env.CODE_SECRET),{name:'HMAC',hash:'SHA-256'},false,['sign']);
  return hex(await crypto.subtle.sign('HMAC',key,encoder.encode(id+':'+code)));
 }
-function sessionCookie(value,maxAge){
- return '__Host-netyarn_staging='+value+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+maxAge;
+function sessionCookie(env,value,maxAge){
+ return '__Host-netyarn_'+environmentOf(env)+'='+value+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+maxAge;
 }
-function cookieOf(request){
- const match=(request.headers.get('Cookie')||'').match(/(?:^|;\s*)__Host-netyarn_staging=([a-f0-9]{64})(?:;|$)/);
- return match?.[1]||'';
+function cookieOf(env,request){
+ const name='__Host-netyarn_'+environmentOf(env)+'=';
+ const value=(request.headers.get('Cookie')||'').split(';').map(part=>part.trim()).find(part=>part.startsWith(name))?.slice(name.length);
+ return /^[a-f0-9]{64}$/.test(value||'')?value:'';
 }
 async function sendResend(env,{id,to,subject,text}){
- if(!env.RESEND_API_KEY||!env.RESEND_FROM)throw fault(503,'Staging email delivery is awaiting Resend configuration.');
+ if(!env.RESEND_API_KEY||!env.RESEND_FROM)throw fault(503,'Email delivery is awaiting Resend configuration.');
  let response;
  try{
   response=await fetch('https://api.resend.com/emails',{
    method:'POST',signal:AbortSignal.timeout(8000),headers:{
-    Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json','Idempotency-Key':'netyarn-staging/'+id
+    Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json','Idempotency-Key':'netyarn-'+environmentOf(env)+'/'+id
    },
    body:JSON.stringify({from:env.RESEND_FROM,to:[to],subject,text})
   });
- }catch{throw fault(503,'Staging email delivery is temporarily unavailable.');}
- if(!response.ok)throw fault(503,'Resend could not deliver this staging email. Check the sender configuration.');
+ }catch{throw fault(503,'Email delivery is temporarily unavailable.');}
+ if(!response.ok)throw fault(503,'Resend could not deliver this email. Check the sender configuration.');
 }
 
 function database(env){
@@ -101,14 +105,14 @@ async function rate(db,key,limit){
   ON CONFLICT(name,window) DO UPDATE SET count=count+1 RETURNING count`,name,window);
  if(row.count>limit)throw fault(429,'Too many attempts. Try again in a few minutes.');
 }
-async function issueSession(db,user,prior,extra={}){
+async function issueSession(db,env,user,prior,extra={}){
  const raw=random(32), expiry=7*24*60*60;
  const statements=[db.stmt('INSERT INTO sessions SELECT ?,id,? FROM accounts WHERE id=? AND password_hash=?',
   await hash(raw),Date.now()+expiry*1000,user.id,user.password_hash)];
  if(prior)statements.unshift(db.stmt('DELETE FROM sessions WHERE proof=?',prior));
  const results=await db.batch(statements);
  if(!results.at(-1).meta.changes)throw fault(401,'Sign in with your current password.');
- return json({account:accountView(user),...extra},200,{'Set-Cookie':sessionCookie(raw,expiry)});
+ return json({account:accountView(user),...extra},200,{'Set-Cookie':sessionCookie(env,raw,expiry)});
 }
 async function checkPassword(user,value){
  const actual=await passwordHash(passwordOf(value),user?.salt||'staging-account-timing-salt');
@@ -132,8 +136,8 @@ async function codeStart(db,env,deliver,user,purpose,email,signup=false){
   id,user.id,purpose,email,await proofFor(env,id,code),expires);
  try{
   await deliver(env,{id,to:email,
-   subject:purpose==='reset'?'Reset your Netyarn staging password':signup?'Confirm your Netyarn staging signup':'Verify your Netyarn staging email',
-   text:'Your Netyarn staging code is '+code+'. It expires in ten minutes. If you did not request it, you can ignore this message.'});
+   subject:purpose==='reset'?'Reset your '+productOf(env)+' password':signup?'Confirm your '+productOf(env)+' signup':'Verify your '+productOf(env)+' email',
+   text:'Your '+productOf(env)+' code is '+code+'. It expires in ten minutes. If you did not request it, you can ignore this message.'});
  }catch(error){await db.run('DELETE FROM auth_codes WHERE id=?',id);throw error;}
  return {id,destination:email.replace(/^(.).*(@.*)$/,'$1•••$2')};
 }
@@ -207,8 +211,8 @@ async function sendProjectInvite(db,env,deliver,project,user,data){
  await db.run('INSERT INTO email_invites(id,proof,project,sender,email,role,expires) VALUES (?,?,?,?,?,?,?)',
   id,await hash(token),project.id,user.id,email,role,Date.now()+7*24*60*minute);
  try{
-  await deliver(env,{id,to:email,subject:'You’re invited to a Netyarn staging project',
-   text:'Open your invitation within seven days and verify this address before joining.\n\n'+env.STAGING_ORIGIN+'/#shared/join/'+token});
+  await deliver(env,{id,to:email,subject:'You’re invited to a '+productOf(env)+' project',
+   text:'Open your invitation within seven days and verify this address before joining.\n\n'+env.CANONICAL_ORIGIN+'/#shared/join/'+token});
  }catch(error){await db.run('DELETE FROM email_invites WHERE id=? AND sent=0',id);throw error;}
  await db.run('UPDATE email_invites SET sent=1 WHERE id=?',id);
  return json({ok:true});
@@ -239,24 +243,30 @@ async function stageRequest(request,env,deliver){
   return json({environment:'staging',database:true,signupConfigured:Boolean(env.STAGING_SIGNUP_CODE),
    emailConfigured:Boolean(env.RESEND_API_KEY&&env.RESEND_FROM&&env.CODE_SECRET)});
  }
- if(!path.startsWith('/api/shared/'))throw fault(501,'This integration is unavailable in staging.');
+ if(!path.startsWith('/api/shared/'))throw fault(501,'This integration is unavailable on this site.');
  if(!['GET','POST'].includes(request.method))throw fault(405,'Method unavailable.');
  const post=request.method==='POST';
- if(post&&(request.headers.get('Origin')!==origin||request.headers.get('Sec-Fetch-Site')==='cross-site'))throw fault(403,'Open Netyarn from the staging address.');
+ if(post&&(request.headers.get('Origin')!==origin||request.headers.get('Sec-Fetch-Site')==='cross-site'))throw fault(403,'Open Netyarn from its own address.');
  const operation=path.slice('/api/shared/'.length);
  const db=database(env);
- const cookie=cookieOf(request), prior=cookie?await hash(cookie):null;
+ const cookie=cookieOf(env,request), prior=cookie?await hash(cookie):null;
  const user=prior?await db.get(`SELECT a.* FROM sessions s JOIN accounts a ON a.id=s.account
   WHERE s.proof=? AND s.expires>?`,prior,Date.now()):null;
  const ip=request.headers.get('CF-Connecting-IP')||'local';
- if(operation==='session'&&!post)return json({account:user?accountView(user):null,environment:'staging'});
+ if(operation==='session'&&!post)return json({account:user?accountView(user):null,environment:environmentOf(env),...(productionMode(env)?{emailVerified:Boolean(user?.email_verified)}:{})});
  if(operation==='register'&&post){
   const data=await boundedJson(request);
   await rate(db,'register:'+ip,8);
-  const email=data.email?emailOf(data.email):null;
-  const invite=await inviteByToken(db,data.invite);
-  const approved=typeof data.stagingCode==='string'&&env.STAGING_SIGNUP_CODE&&same(data.stagingCode,env.STAGING_SIGNUP_CODE);
-  if(!approved&&(!invite||invite.accepted||!email||email!==invite.email))throw fault(403,'Use the staging sign-up code or register from your project invitation with the invited email.');
+  const production=productionMode(env);
+  const email=data.email||production?emailOf(data.email):null;
+  if(production){
+   if(!env.RESEND_API_KEY||!env.RESEND_FROM||!env.CODE_SECRET)throw fault(503,'Signup email is temporarily unavailable.');
+   await rate(db,'register-email:'+email,4);
+  }else{
+   const invite=await inviteByToken(db,data.invite);
+   const approved=typeof data.stagingCode==='string'&&env.STAGING_SIGNUP_CODE&&same(data.stagingCode,env.STAGING_SIGNUP_CODE);
+   if(!approved&&(!invite||invite.accepted||!email||email!==invite.email))throw fault(403,'Use the staging sign-up code or register from your project invitation with the invited email.');
+  }
   const account={id:uid(),handle:handleOf(data.handle),name:field(data.name,80,'pen name')};
   const salt=random(16),secret=await passwordHash(passwordOf(data.password),salt),name=field(data.realName,160,'real name');
   const result=await db.run('INSERT INTO accounts VALUES (?,?,?,?,?,?,?,0) ON CONFLICT(handle) DO NOTHING',
@@ -270,7 +280,7 @@ async function stageRequest(request,env,deliver){
     verification={deliveryFailed:true};
    }
   }
-  return issueSession(db,{...account,password_hash:secret},prior,verification?{verification}:{});
+  return issueSession(db,env,{...account,password_hash:secret},prior,{...(verification?{verification}:{}),...(production?{emailVerified:false}:{})});
  }
  if(operation==='login'&&post){
   const data=await boundedJson(request),handle=handleOf(data.handle);
@@ -278,11 +288,11 @@ async function stageRequest(request,env,deliver){
   await rate(db,'login-account:'+handle,15);
   const account=await db.get('SELECT * FROM accounts WHERE handle=?',handle);
   if(!await checkPassword(account,data.password))throw fault(401,'The handle or password is incorrect.');
-  return issueSession(db,account,prior);
+  return issueSession(db,env,account,prior,productionMode(env)?{emailVerified:Boolean(account.email_verified)}:{});
  }
  if(operation==='logout'&&post){
   if(prior)await db.run('DELETE FROM sessions WHERE proof=?',prior);
-  return json({ok:true},200,{'Set-Cookie':sessionCookie('',0)});
+  return json({ok:true},200,{'Set-Cookie':sessionCookie(env,'',0)});
  }
  if(['auth-forgot','auth-reset'].includes(operation)&&post){
   const data=await boundedJson(request),handle=handleOf(data.handle);
@@ -319,7 +329,8 @@ async function stageRequest(request,env,deliver){
    AND EXISTS(SELECT 1 FROM pages r WHERE r.project=p.id AND r.parent IS NULL) ORDER BY p.created DESC LIMIT 100`);
   return json({projects:projects.map(project=>({...project,tags:[],followed:false,storyFollowed:false})),writers:[],authors:[]});
  }
- if(!user)throw fault(401,'Sign in to your staging account.');
+ if(!user)throw fault(401,'Sign in to your Netyarn account.');
+ if(productionMode(env)&&!user.email_verified&&!['auth-security','auth-email-start','auth-email-confirm','profile'].includes(operation))throw fault(403,'Confirm your email to open the Workshop.');
  if(operation==='auth-security'&&!post)return json({email:user.email||'',verified:Boolean(user.email_verified),method:'',phone:''});
  if(operation==='auth-email-start'&&post){
   const data=await boundedJson(request);
@@ -353,7 +364,7 @@ async function stageRequest(request,env,deliver){
  if(operation==='projects'&&post){
   const data=await boundedJson(request);
   await rate(db,'new-project:'+user.id,15);
-  if(data.start==='blank')throw fault(501,'Start from a seed to test a staging invitation.');
+  if(data.start==='blank')throw fault(501,'Start from a seed to create this project.');
   const id=uid(),now=Date.now();
   await db.batch([
    db.stmt('INSERT INTO projects VALUES (?,?,?,?,?,?,?)',id,user.id,field(data.title,180,'title'),
@@ -386,14 +397,14 @@ async function stageRequest(request,env,deliver){
    return json({ok:true});
   }
  }
- throw fault(501,'This feature is outside the staging account and invitation pilot.');
+ throw fault(501,'This feature is not available in the hosted Workshop yet.');
 }
 export function createStagingWorker(deliver=sendResend){
  return {async fetch(request,env){
   try{return await stageRequest(request,env,deliver);}
   catch(error){
-   if(!error.status)console.error('Staging request failed',new URL(request.url).pathname.split('/').slice(0,4).join('/'),error.name);
-   return json({error:error.status?error.message:'The staging service could not complete the request.'},error.status||500);
+   if(!error.status)console.error('Hosted request failed',new URL(request.url).pathname.split('/').slice(0,4).join('/'),error.name);
+   return json({error:error.status?error.message:'Netyarn could not complete the request.'},error.status||500);
   }
  }, async scheduled(_event,env){
   const db=database(env), now=Date.now();

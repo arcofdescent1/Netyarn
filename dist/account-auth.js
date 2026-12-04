@@ -44,10 +44,10 @@ function authModalBody(mode,state){
   case 'register': return authForm('register',
    '<div class="auth-row"><label>Pen name<input name="name" required maxlength="80" autocomplete="nickname"></label>'+authHandle()+'</div>'+
    '<label>Real name <small>Private</small><input name="realName" required maxlength="160" autocomplete="name"></label>'+
-   '<label>Recovery email <small>Private · optional</small><input name="email" type="email" maxlength="254" autocomplete="email"></label>'+
-   (sharedStaging?(sharedArgs()[0]==='join'?'<p class="auth-hint">Use the email address that received the invitation.</p>':
+   '<label>Recovery email <small>Private'+(sharedProduction?'':' · optional')+'</small><input name="email" type="email" maxlength="254" autocomplete="email"'+(sharedProduction?' required':'')+'></label>'+
+   (sharedStaging&&!sharedProduction?(sharedArgs()[0]==='join'?'<p class="auth-hint">Use the email address that received the invitation.</p>':
     '<label>Staging sign-up code<input name="stagingCode" type="password" required maxlength="128" autocomplete="off"></label>'):'')+
-   authPassword('Password',true)+'<p class="auth-hint">Use at least 12 characters. Verify your email in Account to enable password recovery.</p>'+
+   authPassword('Password',true)+'<p class="auth-hint">Use at least 12 characters. Confirm your email to enable password recovery.</p>'+
    sharedAppearsAs('Your pen name · @handle'),'Create account')+'<footer>Already registered? '+authSwitch('login','Sign in')+'</footer>';
   case 'forgot': return authForm('auth-forgot',authHandle(),'Send reset code','mail')+'<footer>'+authSwitch('login','Back to sign in')+'</footer>';
   case 'reset': return authForm('auth-reset',authHandle()+authCode()+authPassword('New password',true)+authLocal(),'Reset password')+
@@ -118,7 +118,7 @@ async function submitAccountSecurity(operation,values){
   case 'auth-disable-start': showAccountAuth('disable-code',{...result,challenge:result.id});break;
   case 'auth-factor-confirm': render();showAccountAuth('recovery-codes',{codes:result.codes});break;
   case 'auth-disable-confirm':
-  case 'auth-email-confirm': authDialog().close();render();notify(operation==='auth-email-confirm'?'Recovery email verified.':'Two-factor verification turned off.');break;
+  case 'auth-email-confirm': if(sharedProduction)sharedEmailVerified=true;authDialog().close();render();notify(operation==='auth-email-confirm'?'Recovery email verified.':'Two-factor verification turned off.');break;
  }
 }
 function accountSecurityPanel(security){

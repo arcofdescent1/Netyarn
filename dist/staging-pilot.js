@@ -11,8 +11,8 @@ function stagingHeader(){
  $('.brand').href=sharedAccount?'#shared':'#shared/explore';
 }
 function stagingShell(title,body){
- return sharedShell(title,'Accounts and invitations pilot',
-  '<p class="note">Staging uses a separate database. Use test projects and approved testers.</p>'+body);
+ return sharedShell(title,sharedProduction?'':'Accounts and invitations pilot',
+  (sharedProduction?'':'<p class="note">Staging uses a separate database. Use test projects and approved testers.</p>')+body);
 }
 function stagingProfile(data,security){
  return stagingShell('Account','<section class="panel"><h2>'+esc(data.account.name)+'</h2><p>@'+esc(data.account.handle)+'</p>'+
@@ -52,10 +52,14 @@ async function renderStaging(view,current,section,id,tab){
  if(section==='read'){await openPublicStory(view,current,id,tab);return;}
  if(section==='join'){await openEmailInvitation(view,current,id);return;}
  if(!sharedAccount&&section!=='explore'){
-  view.innerHTML=stagingShell('Netyarn staging',sharedAuthenticationForm()+sharedAction('#shared/explore','Explore stories','compass'));
+  view.innerHTML=stagingShell(sharedProduction?'Join Netyarn':'Netyarn staging',sharedAuthenticationForm()+sharedAction('#shared/explore','Explore stories','compass'));
   gateAccountAuth();return;
  }
- view.innerHTML='<p role="status">Opening staging…</p>';
+ if(sharedProduction&&sharedAccount&&!sharedEmailVerified&&!['profile','explore'].includes(section)){
+  view.innerHTML=stagingShell('Confirm your email','<p>Use the code sent at signup or request a new code in Account.</p>'+sharedAction('#shared/profile','Open account','shield-check'));
+  return;
+ }
+ view.innerHTML='<p role="status">Opening Netyarn…</p>';
  try{
   let html;
   if(section==='explore')html=stagingExplore(await sharedRequest('discover'));
@@ -73,6 +77,6 @@ async function renderStaging(view,current,section,id,tab){
   }
   if(current===sharedRenderId)view.innerHTML=html;
  }catch(error){
-  if(current===sharedRenderId)view.innerHTML=stagingShell('Staging request unavailable','<p class="note" role="alert">'+esc(error.message)+'</p>'+sharedAction('#shared','Back to Workshop','chevron-left'));
+  if(current===sharedRenderId)view.innerHTML=stagingShell('Request unavailable','<p class="note" role="alert">'+esc(error.message)+'</p>'+sharedAction('#shared','Back to Workshop','chevron-left'));
  }
 }

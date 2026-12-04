@@ -1,6 +1,6 @@
 'use strict';
 
-let sharedStaging=false;
+let sharedStaging=false,sharedProduction=false,sharedEmailVerified=false;
 let sharedAccount=null, sharedReady=false, sharedError='', sharedRenderId=0;
 let sharedServiceMissing=false;
 const sharedRoot='#shared';
@@ -742,13 +742,14 @@ async function sharedSubmit(form,submitter){
  if(operation.startsWith('auth-'))return submitAccountSecurity(operation,values);
  if(['email-preferences','email-invite','project-email-invite','withdraw-email-invite','accept-email-invitation'].includes(operation))return submitAccountMail(form,operation,values);
  if(operation==='register'||operation==='login'){
-  if(sharedStaging&&operation==='register'&&sharedArgs()[0]==='join')values.invite=sharedArgs()[1];
+  if(sharedStaging&&!sharedProduction&&operation==='register'&&sharedArgs()[0]==='join')values.invite=sharedArgs()[1];
   const modal=authModalState,result=await sharedRequest(operation,values);
   if(modal!==authModalState||modal.route!==location.hash){
    if(result.account){sharedAccount=result.account;render();}
    return;
   }
   if(result.challenge){showAccountAuth('login-code',{...result.challenge,challenge:result.challenge.id});return;}
+  if(sharedProduction)sharedEmailVerified=Boolean(result.emailVerified);
   finishAccountAuth(result.account);
   if(result.verification?.id)showAccountAuth('email-code',{challenge:result.verification.id,destination:result.verification.destination});
   else if(result.verification?.deliveryFailed)notify('Account created. Request a new verification code from Account settings.');
@@ -845,7 +846,7 @@ document.addEventListener('submit',async event=>{
  finally{buttons.forEach(button=>button.disabled=false);}
 });
 render();
-sharedRequest('session').then(data=>{sharedAccount=data.account;sharedStaging=data.environment==='staging';}).catch(error=>{
+sharedRequest('session').then(data=>{sharedAccount=data.account;sharedProduction=data.environment==='production';sharedStaging=sharedProduction||data.environment==='staging';sharedEmailVerified=Boolean(data.emailVerified);}).catch(error=>{
  sharedServiceMissing=error.status===404;
  if(!sharedServiceMissing)sharedError='The shared service is unavailable. The browser demo is still available.';
 }).finally(()=>{sharedReady=true;render();});

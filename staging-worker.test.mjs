@@ -16,7 +16,7 @@ test('staging registration, invitation scope, verified claim, and password recov
     });`},
    {type:'ESModule',path:'staging.mjs',contents:workerSource}
   ],
-  bindings:{STAGING_ORIGIN:base,STAGING_SIGNUP_CODE:'disposable-staging-code',CODE_SECRET:'disposable-hmac-secret',
+  bindings:{CANONICAL_ORIGIN:base,STAGING_SIGNUP_CODE:'disposable-staging-code',CODE_SECRET:'disposable-hmac-secret',
    RESEND_API_KEY:'injected-test-transport',RESEND_FROM:'test@example.test'},
   d1Databases:{DB:'isolated-staging-test'}
  }));
