@@ -22,6 +22,9 @@ async function testSite(environment,origin){
   get('/api/shared/discovery/facets').then(response=>response.json()),
   get('/').then(response=>response.text()),
   get('/api/shared/discovery/library',401),
+  get('/api/shared/community',401),
+  get('/api/shared/community/forum',401),
+  get('/api/shared/community-notifications',401),
   get('/api/shared/admin',401),
   get('/api/shared/projects',401)
  ]);

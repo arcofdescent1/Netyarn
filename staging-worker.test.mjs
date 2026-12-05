@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {test} from 'node:test';
+import security from './account-security.cjs';
+const {totp}=security;
 import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
 
 for(const environment of ['staging','production'])test(environment+' registration, invitation scope, verified claim, and password recovery',async t=>{
@@ -29,6 +31,8 @@ for(const environment of ['staging','production'])test(environment+' registratio
     }};`},
    {type:'ESModule',path:'cloudflare/staging.mjs',contents:workerSource},
    {type:'ESModule',path:'cloudflare/site-admin.mjs',contents:await readFile(new URL('./cloudflare/site-admin.mjs',import.meta.url),'utf8')},
+   {type:'ESModule',path:'cloudflare/account-factors.mjs',contents:await readFile(new URL('./cloudflare/account-factors.mjs',import.meta.url),'utf8')},
+   {type:'ESModule',path:'cloudflare/community.mjs',contents:await readFile(new URL('./cloudflare/community.mjs',import.meta.url),'utf8')},
    {type:'ESModule',path:'cloudflare/discovery.mjs',contents:await readFile(new URL('./cloudflare/discovery.mjs',import.meta.url),'utf8')},
    {type:'ESModule',path:'cloudflare/shared-studio.mjs',contents:await readFile(new URL('./cloudflare/shared-studio.mjs',import.meta.url),'utf8')},
    {type:'ESModule',path:'cloudflare/studio-ai.mjs',contents:await readFile(new URL('./cloudflare/studio-ai.mjs',import.meta.url),'utf8')},
@@ -40,10 +44,21 @@ for(const environment of ['staging','production'])test(environment+' registratio
  }));
  t.after(()=>mf.dispose());
  const db=await mf.getD1Database('DB');
- for(const file of ['0001_staging.sql','0002_shared_studio.sql','0003_continuity_checkpoints.sql','0004_support_requests.sql','0005_support_alerts.sql','0006_terms_acceptances.sql','0007_site_admin.sql','0008_admin_enrollments.sql','0009_discovery.sql','0010_discovery_resume.sql']){
+ for(const file of ['0001_staging.sql','0002_shared_studio.sql','0003_continuity_checkpoints.sql','0004_support_requests.sql','0005_support_alerts.sql','0006_terms_acceptances.sql','0007_site_admin.sql','0008_admin_enrollments.sql','0009_discovery.sql','0010_discovery_resume.sql','0011_hosted_communities.sql','0012_hosted_account_factors.sql']){
+  if(file==='0011_hosted_communities.sql'){
+   await db.batch([
+    db.prepare("INSERT INTO accounts(id,handle,name,real_name,salt,password_hash) VALUES ('migration-account','migration-fixture','Existing Writer','Existing Private Name','fixture-salt','fixture-hash')"),
+    db.prepare("INSERT INTO projects(id,owner,title,kind,audience,summary,created) VALUES ('migration-project','migration-account','Existing Work','Branching story','Personal','',1)"),
+    db.prepare("INSERT INTO drafts(id,project,owner,title,body,version,updated) VALUES ('migration-draft','migration-project','migration-account','Existing Draft','Two pages of existing text.',7,1)"),
+    db.prepare("INSERT INTO draft_checkpoints VALUES ('migration-checkpoint','migration-draft','Existing Checkpoint','{}',1)")
+   ]);
+  }
   const migration=await readFile(new URL('./cloudflare/migrations/'+file,import.meta.url),'utf8');
   await db.batch(migration.trim().split(';').map(sql=>sql.trim()).filter(Boolean).map(sql=>db.prepare(sql)));
  }
+ const existing=await db.prepare(`SELECT a.handle,a.password_hash,d.version,d.body,c.label
+  FROM accounts a JOIN drafts d ON d.owner=a.id JOIN draft_checkpoints c ON c.draft=d.id WHERE a.id='migration-account'`).first();
+ assert.deepEqual(existing,{handle:'migration-fixture',password_hash:'fixture-hash',version:7,body:'Two pages of existing text.',label:'Existing Checkpoint'});
  await db.prepare('CREATE TABLE test_mail(email TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL)').run();
  await db.prepare('CREATE TABLE test_ai(model TEXT NOT NULL, params TEXT NOT NULL)').run();
  async function latest(email){
@@ -165,6 +180,92 @@ for(const environment of ['staging','production'])test(environment+' registratio
  await relogin('login',{handle:'reader',password},401);
  await relogin('login',{handle:'reader',password:'replacement-password-value'});
  assert.equal((await relogin('project/'+id)).project.role,'reviewer');
+ const room=(await owner('community',{kind:'Group',title:'Private continuity table',description:'Private notes',policy:'Invite only'})).id;
+ const guild=(await owner('community',{kind:'Guild',title:'Continuity guild',policy:'Request to join'})).id;
+ const community='community/'+room;
+ await relogin(community,undefined,404);
+ await relogin('community/'+guild+'/join',{});
+ const guildRequest=(await owner('community/'+guild)).offers[0];
+ await owner('community/'+guild+'/offer',{id:guildRequest.id,decision:'accept'});
+ assert.equal((await relogin('community/'+guild)).permissions.member,true);
+ await owner(community+'/invite',{handle:'reader',role:'member'});
+ const invite=(await relogin('community')).invitations.find(item=>item.space===room);
+ const notice=(await relogin('community-notifications')).items.find(item=>item.space===room);
+ assert.equal(notice.kind,'invite');
+ assert.deepEqual((await relogin(community)).posts,[]);
+ await relogin(community+'/offer',{id:invite.id,decision:'accept'});
+ await owner(community+'/member',{handle:'reader',role:'moderator'});
+ await relogin(community+'/rules',{rules:'Use actionable critique.'});
+ const groupProject='project/'+(await owner('projects',{...seed,title:'Only group members see this',audience:'Group',spaceId:room},201)).id;
+ const groupId=groupProject.slice(8),groupCover=discovery+'media/project/'+groupId+'/cover';
+ await owner(groupCover,{alt:'Private image',image:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ioAAAAASUVORK5CYII='});
+ assert.equal((await relogin(groupProject)).project.audience,'Group');
+ await owner(groupProject+'/member',{handle:'reader',role:'reader'});
+ assert.equal((await relogin(groupProject)).project.role,'reader');
+ assert.ok((await relogin(discovery+'library')).projects.some(item=>item.id===groupId));
+ await owner(groupProject+'/email-invite',{email:'reader@example.test',role:'reader'},409);
+ await visitor('public-story/'+groupId,undefined,404);
+ const root=(await relogin(community+'/post',{title:'Review the opening',body:'Can you check the voice?'})).id;
+ const reply=(await owner(community+'/post',{parent:root,body:'The voice is clear.'})).id;
+ await relogin(community+'/post',{parent:reply,body:'Thank you for reading.'});
+ await owner(community+'/pin',{post:root,pin:'Critique request'});
+ await relogin(community+'/vote',{post:root,vote:-1,active:1});
+ assert.equal((await owner(community)).posts.find(post=>post.id===root).votes,-1);
+ assert.equal((await owner(community)).posts.find(post=>post.id===root).pin,'Critique request');
+ assert.ok((await relogin('community-notifications')).items.some(item=>item.target===reply));
+ assert.equal((await mf.dispatchFetch(base+'/api/shared/'+groupCover)).status,404);
+ await owner(community+'/member',{handle:'reader',role:'none'});
+ await relogin(community,undefined,404);
+ await relogin(groupProject,undefined,404);
+ await relogin(groupCover,undefined,404);
+ assert.ok(!(await relogin(discovery+'library')).projects.some(item=>item.id===groupId));
+ assert.equal((await relogin(discovery+'catalog?q=Only+group+members')).total,0);
+ assert.ok(!(await relogin('community-notifications')).items.some(item=>item.space===room));
+ await owner(community+'/invite',{handle:'reader',role:'member'});
+ const again=(await relogin('community')).invitations.find(item=>item.space===room);
+ await relogin(community+'/offer',{id:again.id,decision:'accept'});
+ assert.equal((await relogin(groupProject)).project.role,'contributor');
+ const inheritedProject=(await relogin(groupProject)).project;
+ const inherited=await relogin(groupProject+'/draft',{parent:inheritedProject.pages[0].id,title:'Inherited write access',body:'A private continuation.'});
+ assert.ok(inherited.id);
+ await owner(community+'/archive',{});
+ await relogin(community+'/post',{title:'Closed',body:'Archived'},409);
+ await owner(community+'/archive',{});
+ await owner('project/'+id+'/member',{handle:'reader',role:'none'});
+ await relogin('email-join/'+token,undefined,404);
+ await relogin('email-join/'+token,{},404);
+ await owner('project/'+id+'/email-invite',{email:'reader@example.test',role:'reviewer'});
+ const renewed=(await latest('reader@example.test')).match(/join\/([a-f0-9]{64})/)[1];
+ await relogin('email-join/'+renewed,{});
+ const forum='community/forum';
+ await owner(forum+'/forum-role',{handle:'reader',role:'moderator'},403);
+ await admin(forum+'/forum-role',{handle:'reader',role:'moderator'});
+ const forumPost=(await owner(forum+'/post',{title:'Forum test',body:'A writing thread.'})).id;
+ await admin(forum+'/report',{post:forumPost,reason:'Please review.'});
+ const forumReport=(await relogin(forum)).reports.find(item=>item.post===forumPost);
+ await admin(forum+'/moderate',{id:forumReport.id,decision:'hide',reason:'Own report.'},403);
+ await relogin(forum+'/moderate',{id:forumReport.id,decision:'hide',reason:'Needs a sourcing edit.'});
+ assert.ok(!(await owner(forum)).posts.some(item=>item.id===forumPost));
+ await owner(forum+'/appeal',{id:forumReport.id,reason:'Source added to the draft.'});
+ await relogin(forum+'/verdict',{id:forumReport.id,decision:'granted',reason:'Same moderator.'},403);
+ const setting=await relogin('auth-factor-start',{password:'replacement-password-value',method:'totp'});
+ assert.match(setting.uri,/^otpauth:\/\/totp\//);
+ const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+ let bits='';
+ for(const char of setting.key)bits+=alphabet.indexOf(char).toString(2).padStart(5,'0');
+ const secret=Buffer.from(bits.match(/.{8}/g).map(byte=>parseInt(byte,2))).toString('hex');
+ const {codes}=await relogin('auth-factor-confirm',{challenge:setting.id,code:totp(secret,Math.floor(Date.now()/30000))});
+ assert.equal(codes.length,8);
+ const locked=client(),attempt=await locked('login',{handle:'reader',password:'replacement-password-value'});
+ assert.equal(attempt.challenge.method,'totp');
+ assert.equal((await locked('session')).account,null);
+ await locked('auth-login-code',{challenge:attempt.challenge.id,code:codes[0]});
+ assert.equal((await locked('session')).account.handle,'reader');
+ const secondAttempt=await client()('login',{handle:'reader',password:'replacement-password-value'});
+ await visitor('auth-login-code',{challenge:secondAttempt.challenge.id,code:codes[0]},400);
+ const factor=await relogin('auth-disable-start',{password:'replacement-password-value'});
+ await relogin('auth-disable-confirm',{challenge:factor.id,code:codes[1]});
+ assert.equal((await locked('session')).account,null);
  const route='project/'+id;
  const {project}=await owner(route);
  const parent=project.pages[0].id;

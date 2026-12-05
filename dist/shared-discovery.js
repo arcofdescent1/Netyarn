@@ -18,7 +18,8 @@ function sharedCoreNavigation(){
 function markSharedCoreNavigation(){
  const [section]=sharedArgs();
  const target=['home','explore','workshop'].includes(section)?'#shared/'+section:
-  ['','new','import','project'].includes(section)?'#shared/workshop':'';
+  ['','new','import','project'].includes(section)?'#shared/workshop':
+  section==='community'?(sharedArgs()[1]==='forum'?'#shared/community/forum':'#shared/community'):'';
  sharedNavigation.querySelectorAll('a').forEach(link=>{
   const active=link.hash===target;
   link.classList.toggle('active',active);

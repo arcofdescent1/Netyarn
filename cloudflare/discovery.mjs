@@ -40,7 +40,7 @@ function imageValue(value){
 const url=(entity,id,slot)=>'/api/shared/discovery/media/'+entity+'/'+id+'/'+slot;
 const pageExpr=(alias,pages)=>`EXISTS(SELECT 1 FROM ${pages} seed WHERE seed.project=${alias}.id AND seed.parent IS NULL AND seed.status='published')`;
 
-export async function discoveryRequest(db,{method,path,query,user,input,pages,access,limit,atomic,localSpaces=false}){
+export async function discoveryRequest(db,{method,path,query,user,input,pages,access,limit,atomic,localSpaces=false,hostedRoles=false}){
  const account=user?.id||'';
  const read=method==='GET';
  const publicProject=id=>db.get(`SELECT p.id FROM projects p WHERE p.id=? AND p.audience='Public' AND ${pageExpr('p',pages)}`,id);
@@ -169,6 +169,16 @@ export async function discoveryRequest(db,{method,path,query,user,input,pages,ac
     DO UPDATE SET project=excluded.project,position=excluded.position,updated=excluded.updated`,
    account,project,JSON.stringify({selected,zoom,scroll,fullscreen,open,groups,title:page.title}),Date.now());
   return {saved:true};
+ }
+ if(read&&path==='library'&&hostedRoles){
+  const own=await db.all(`${projectSelect},r.role,space.kind AS community_kind,
+    (SELECT COUNT(*) FROM ${pages} pending WHERE pending.project=p.id AND pending.status='pending'
+     AND r.role IN ('owner','steward')) AS pending
+    ${projectJoins} JOIN hosted_project_roles r ON r.project=p.id AND r.account=?
+    LEFT JOIN community_spaces space ON space.id=p.space_id ORDER BY p.created DESC,p.id DESC`,...identityArgs,account);
+  const last=await db.get('SELECT project,position,updated FROM discovery_map_resume WHERE account=?',account);
+  return {projects:cards(own.map(({community_kind,...project})=>({...project,audience:community_kind||project.audience}))),
+   resume:last&&own.some(project=>project.id===last.project)?{...last,position:JSON.parse(last.position)}:null};
  }
  if(read&&path==='library'){
   const implicit=localSpaces?' OR (space.id IS NOT NULL AND (space.owner=? OR spaceMember.account IS NOT NULL))':'';

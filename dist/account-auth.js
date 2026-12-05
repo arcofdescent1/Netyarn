@@ -87,7 +87,7 @@ function authModalBody(mode,state){
    authForm('auth-email-confirm',authCode(),'Verify email','shield-check');
   case 'factor-start': return authForm('auth-factor-start',
    '<fieldset class="auth-options"><legend>Verification method</legend><label><input type="radio" name="method" value="totp" checked>'+lucideIcon('smartphone')+'<span><strong>Authenticator app</strong><small>Scan a QR code with your preferred app.</small></span></label>'+
-   '<label><input type="radio" name="method" value="sms">'+lucideIcon('message-square')+'<span><strong>Text message</strong><small>Get a code by SMS when you sign in.</small></span></label></fieldset>'+
+   (sharedStaging?'':'<label><input type="radio" name="method" value="sms">'+lucideIcon('message-square')+'<span><strong>Text message</strong><small>Get a code by SMS when you sign in.</small></span></label>')+'</fieldset>'+
    '<label data-auth-phone hidden>Mobile number<input name="phone" type="tel" autocomplete="tel" placeholder="+12025550123" disabled></label>'+
    authPassword('Current password'),'Continue');
   case 'factor-code': {
@@ -139,7 +139,10 @@ async function submitAccountSecurity(operation,values){
  switch(operation){
   case 'auth-forgot': showAccountAuth('reset',{handle:values.handle});break;
   case 'auth-reset': showAccountAuth('login',{handle:values.handle,notice:'Password updated. Sign in with your new password.'});break;
-  case 'auth-login-code': finishAccountAuth(result.account);break;
+  case 'auth-login-code':
+   if(sharedProduction)sharedEmailVerified=Boolean(result.emailVerified);
+   if(sharedStaging)sharedSiteAdmin=Boolean(result.siteAdmin);
+   finishAccountAuth(result.account);break;
   case 'auth-email-start': showAccountAuth('email-code',{challenge:result.id,destination:result.destination});break;
   case 'auth-factor-start': showAccountAuth('factor-code',{...result,challenge:result.id});break;
   case 'auth-disable-start': showAccountAuth('disable-code',{...result,challenge:result.id});break;

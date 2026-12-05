@@ -71,6 +71,11 @@ async function refreshSharedBell(){
  if(!account||!isSharedLocation())return;
  const requestId=++sharedBellLoad;
  try{
+  if(sharedStaging){
+   const data=await sharedRequest('community-notifications');
+   if(requestId===sharedBellLoad&&sharedAccount?.id===account&&isSharedLocation())renderCommunityNotices(data.items);
+   return;
+  }
   const {requests,ready,connections}=await sharedRequest('edition-notifications');
   if(requestId!==sharedBellLoad||sharedAccount?.id!==account||!isSharedLocation())return;
   const notices=[...requests,...ready,...connections].sort((a,b)=>b.created-a.created);

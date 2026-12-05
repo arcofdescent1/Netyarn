@@ -27,12 +27,12 @@
       "W22": "Partial",
       "W23": "Missing",
       "W24": "Missing",
-      "W25": "Missing",
+      "W25": "Partial",
       "W26": "Partial",
-      "W27": "Missing",
+      "W27": "Available",
       "W28": "Partial",
-      "W29": "Missing",
-      "W30": "Missing",
+      "W29": "Partial",
+      "W30": "Partial",
       "W31": "Partial",
       "W32": "Partial",
       "W33": "Partial",
@@ -44,12 +44,12 @@
       "W39": "Partial",
       "W40": "Missing",
       "A01": "Available",
-      "A02": "Missing",
+      "A02": "Partial",
       "A03": "Available",
       "A04": "Partial",
       "A05": "Partial",
       "A06": "Missing",
-      "A07": "Missing",
+      "A07": "Partial",
       "A08": "Partial",
       "A09": "Available",
       "A10": "Missing",
@@ -90,12 +90,12 @@
       "W22": "Partial",
       "W23": "Missing",
       "W24": "Missing",
-      "W25": "Missing",
+      "W25": "Partial",
       "W26": "Partial",
-      "W27": "Missing",
+      "W27": "Available",
       "W28": "Partial",
-      "W29": "Missing",
-      "W30": "Missing",
+      "W29": "Partial",
+      "W30": "Partial",
       "W31": "Partial",
       "W32": "Partial",
       "W33": "Partial",
@@ -107,12 +107,12 @@
       "W39": "Partial",
       "W40": "Missing",
       "A01": "Available",
-      "A02": "Missing",
+      "A02": "Partial",
       "A03": "Available",
       "A04": "Partial",
       "A05": "Partial",
       "A06": "Missing",
-      "A07": "Missing",
+      "A07": "Partial",
       "A08": "Partial",
       "A09": "Available",
       "A10": "Missing",
@@ -179,6 +179,61 @@
         "auth_recovery_codes"
       ]
     },
+    "cloudflare/account-factors.mjs": {
+      "workflows": [
+        "W02",
+        "A01",
+        "A02"
+      ],
+      "sha256": "6480275de89d2f12d4dc4d0ec74a4d348e2c4d39a0c1164f5c846763fd3012d8",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": []
+    },
+    "cloudflare/community.mjs": {
+      "workflows": [
+        "W25",
+        "W26",
+        "W27",
+        "W29",
+        "W30",
+        "W31",
+        "W32",
+        "A07"
+      ],
+      "sha256": "ee9eedd38b30efb41d75dffe8fe8bb0ea6b2ebdf2395a57e93e53e053885db23",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [
+        "appeal",
+        "archive",
+        "chat",
+        "community",
+        "community-notifications",
+        "forum-role",
+        "invite",
+        "join",
+        "leave",
+        "member",
+        "metatags",
+        "moderate",
+        "offer",
+        "pin",
+        "post",
+        "rules",
+        "verdict",
+        "vote",
+        "withdraw"
+      ],
+      "handlers": [],
+      "resources": []
+    },
     "cloudflare/discovery.mjs": {
       "workflows": [
         "W01",
@@ -190,7 +245,7 @@
         "A05",
         "A08"
       ],
-      "sha256": "84e294b357bb5b80ebbad273552d57290e40b9129b6bc7d798757e0d7a922bd4",
+      "sha256": "6dcae4592a93a45b1bd1990f7e4d912789ccebd384079d884cb76db4f3c9a637",
       "screens": [],
       "controls": [],
       "fields": [],
@@ -396,6 +451,57 @@
         "discovery_map_resume"
       ]
     },
+    "cloudflare/migrations/0011_hosted_communities.sql": {
+      "workflows": [
+        "W25",
+        "W26",
+        "W27",
+        "W29",
+        "W30",
+        "W31",
+        "W32",
+        "A07"
+      ],
+      "sha256": "836d1143a328de7050aa602b0705947126d51d7ffc319f0c516c5ee375fa980a",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": [
+        "community_chat",
+        "community_members",
+        "community_notices",
+        "community_offers",
+        "community_posts",
+        "community_reports",
+        "community_spaces",
+        "community_votes",
+        "forum_moderators",
+        "hosted_project_roles",
+        "hosted_visible_community_posts"
+      ]
+    },
+    "cloudflare/migrations/0012_hosted_account_factors.sql": {
+      "workflows": [
+        "W02",
+        "A01",
+        "A02"
+      ],
+      "sha256": "8048cbe5e4f6e18fc91810bc0e78616514c36ef3083c715abec82acb10d6225f",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": [
+        "account_factors",
+        "factor_challenges",
+        "factor_recovery"
+      ]
+    },
     "cloudflare/production.mjs": {
       "workflows": [
         "A19",
@@ -424,7 +530,7 @@
         "W22",
         "A09"
       ],
-      "sha256": "9ca2f7cbce055386067372f2c4241b64238a2ee5be07934faa8cd862514747e8",
+      "sha256": "e971889942ee824fbd49ec1f8e5033f4844bde8a134644c03685a6ddec65e510",
       "screens": [],
       "controls": [],
       "fields": [],
@@ -482,7 +588,7 @@
         "A20",
         "A21"
       ],
-      "sha256": "3a69bb5e4bed5de93eb22e6e6570f83fec8d22946f137e5de9c93c6f401d5206",
+      "sha256": "1762fb6b746e3b8f4af3c2e33f65efb606f84f3fe0865a1d00eedc18cb3567f0",
       "screens": [],
       "controls": [],
       "fields": [],
@@ -493,8 +599,10 @@
         "auth-email-confirm",
         "auth-email-start",
         "auth-forgot",
+        "auth-login-code",
         "auth-security",
         "community",
+        "community-notifications",
         "discover",
         "email-invite",
         "email-preferences",
@@ -541,7 +649,7 @@
         "A01",
         "A02"
       ],
-      "sha256": "6afed9f8b66f97f566ad657b7d3840bc904a5426135221beeacd9541a6f5617b",
+      "sha256": "16a36a06c491b5be2f99924a414b83efd874feb7dba4489067db4fc802ca6246",
       "screens": [
         "#info/privacy",
         "#info/terms"
@@ -1431,13 +1539,14 @@
         "W32",
         "A06"
       ],
-      "sha256": "41e4b2c1fef055320639b700af46a920686b3d5b67b50eda23e98875aaa60d38",
+      "sha256": "d5a48827a4dc45e9bec3b66edb6bacf0aa976150afc0ebd5403b199d45d66fc3",
       "screens": [],
       "controls": [
         "community-",
         "follow-author"
       ],
       "fields": [
+        "active",
         "body",
         "decision",
         "description",
@@ -1446,23 +1555,28 @@
         "id",
         "kind",
         "parent",
+        "pin",
         "policy",
         "post",
         "reason",
         "role",
         "rules",
         "tags",
-        "title"
+        "title",
+        "vote"
       ],
       "catalogEntries": [],
       "api": [
         "community",
+        "community-notifications",
         "community/",
         "create",
+        "leave",
         "offer"
       ],
       "handlers": [
         "change",
+        "click",
         "input"
       ],
       "resources": []
@@ -1483,9 +1597,10 @@
         "A08",
         "A19"
       ],
-      "sha256": "079bf1b43804e9cc9dfdf8dd2ad6e6f7963914f9db1b3a243d89ba0f20587964",
+      "sha256": "d6667f499049835bae88fcc5f432a37008e2797acee61e998ef7678104efb5a8",
       "screens": [
         "author",
+        "community",
         "explore",
         "home",
         "import",
@@ -1710,7 +1825,7 @@
         "A10",
         "A19"
       ],
-      "sha256": "eb58b18cea26bd40026a4d936b51c98c728d32e8b291f22a5cb9644b7c244fe2",
+      "sha256": "b411caa0d98890d1166dca232ed63541d03200170dc94cb5e2c20b1b35da980d",
       "screens": [
         "#moderation",
         "#shared",
@@ -1817,6 +1932,7 @@
         "auth-security",
         "bridge-preferences",
         "chat-avatar",
+        "community-notifications",
         "connection",
         "connections",
         "dismiss-suggestion",
@@ -2032,12 +2148,13 @@
         "A03",
         "A19"
       ],
-      "sha256": "6f528cfdc1524ea70518d1a5d032a56587c7fbf60fed2e15aa71d1d0ce3087fe",
+      "sha256": "411528b0e001f389985feac30c8781b90a19eaacf81bd7204274f47e21ef69c9",
       "screens": [
         "#shared/home",
         "#shared/me",
         "access",
         "admin",
+        "community",
         "explore",
         "join",
         "new",
@@ -2059,6 +2176,7 @@
       "catalogEntries": [],
       "api": [
         "auth-security",
+        "community",
         "discover",
         "profile",
         "project/",
@@ -2268,7 +2386,7 @@
         "A19",
         "A20"
       ],
-      "sha256": "422bce13201c529b54234a95ea8dbf08e94f86c9a1c6e68fdb80790ba419f751",
+      "sha256": "aced4487a73f37101b781ba762c1fc03fd23029163935d4a8f1722e6d2278dca",
       "screens": [],
       "controls": [],
       "fields": [],

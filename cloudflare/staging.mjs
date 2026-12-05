@@ -1,3 +1,5 @@
+import {readFactor,factorChallenge,startFactor,finishFactor} from './account-factors.mjs';
+import {hostedCommunity} from './community.mjs';
 import {hostedProjectStudio} from './shared-studio.mjs';
 import {runHostedStudioAi} from './studio-ai.mjs';
 import {discoveryRequest,projectDiscoveryMetadata} from './discovery.mjs';
@@ -5,7 +7,7 @@ import {claimSiteAdminEnrollment,isSiteAdmin,siteAdminInbox,submitSiteReport} fr
 const encoder=new TextEncoder();
 const minute=60000;
 const roles=['reader','reviewer','contributor','steward'];
-const audiences=['Personal','Invite only','Public'];
+const audiences=['Personal','Invite only','Group','Guild','Public'];
 const termsVersion='2026-12-04';
 const uid=()=>crypto.randomUUID();
 const hex=bytes=>Array.from(new Uint8Array(bytes),byte=>byte.toString(16).padStart(2,'0')).join('');
@@ -145,7 +147,7 @@ async function inviteByToken(db,token){
  if(!/^[a-f0-9]{64}$/.test(token||''))return null;
  return db.get(`SELECT i.*,p.title,p.audience,a.name sender_name FROM email_invites i
   JOIN projects p ON p.id=i.project AND p.owner=i.sender JOIN accounts a ON a.id=i.sender
-  WHERE i.proof=? AND i.sent=1 AND i.expires>? AND p.audience<>'Personal'`,await hash(token),Date.now());
+  WHERE i.proof=? AND i.sent=1 AND i.expires>? AND p.audience<>'Personal' AND p.space_id IS NULL`,await hash(token),Date.now());
 }
 async function codeStart(db,env,deliver,user,purpose,email,signup=false){
  if(!env.RESEND_API_KEY||!env.RESEND_FROM)throw fault(503,'Staging email delivery is awaiting Resend configuration.');
@@ -190,10 +192,12 @@ async function publicProject(db,id){
   EXISTS (SELECT 1 FROM site_visible_pages r WHERE r.project=p.id AND r.parent IS NULL AND r.status='published')`,id);
 }
 async function projectAccess(db,id,user){
- const project=await db.get(`SELECT p.*,m.role AS membership FROM projects p
-  LEFT JOIN members m ON m.project=p.id AND m.account=? WHERE p.id=?`,user.id,id);
+ const project=await db.get(`SELECT p.*,r.role AS membership,s.kind AS community_kind,COALESCE(s.archived,0) AS archived
+  FROM projects p LEFT JOIN hosted_project_roles r ON r.project=p.id AND r.account=?
+  LEFT JOIN community_spaces s ON s.id=p.space_id WHERE p.id=?`,user.id,id);
  if(!project)throw fault(404,'Project unavailable.');
- const role=project.owner===user.id?'owner':project.membership;
+ project.audience=project.community_kind||project.audience;
+ const role=project.membership;
  if(!role&&!await publicProject(db,id))throw fault(404,'Project unavailable.');
  return {project,role:role||'visitor',member:Boolean(role)};
 }
@@ -221,6 +225,18 @@ async function publicRead(db,id,selected,user){
   page,path,children:pages.filter(item=>item.parent===page.id),feedback:[],
   following:Boolean(user&&await db.get('SELECT 1 FROM project_follows WHERE account=? AND project=?',user.id,id)),unavailable:Boolean(selected&&selected!==page.id)};
 }
+async function availableProjectSpaces(db,user){
+ return db.all(`SELECT DISTINCT s.id,s.kind,s.title FROM community_spaces s
+  LEFT JOIN community_members m ON m.space=s.id AND m.account=? WHERE s.kind IN ('Group','Guild')
+  AND s.archived=0 AND (s.owner=? OR m.account IS NOT NULL) ORDER BY s.title`,user.id,user.id);
+}
+async function projectAudience(db,user,data){
+ const audience=choose(data.audience,audiences,'audience');
+ if(!['Group','Guild'].includes(audience))return {audience,space:null};
+ const space=(await availableProjectSpaces(db,user)).find(item=>item.id===data.spaceId&&item.kind===audience);
+ if(!space)throw fault(404,'Choose a community you belong to.');
+ return {audience:'Invite only',space:space.id};
+}
 async function projectDetail(db,id,user){
  const {project,role,member}=await projectAccess(db,id,user);
  const owner=role==='owner',staff=owner||role==='steward';
@@ -231,12 +247,13 @@ async function projectDetail(db,id,user){
  const drafts=await hostedProjectStudio(db).drafts(id,user.id,member);
  const emailInvitations=owner?await db.all(`SELECT id,email,role,expires FROM email_invites WHERE project=?
   AND sent=1 AND accepted IS NULL AND expires>? ORDER BY expires DESC`,id,Date.now()):[];
- const members=owner?await db.all(`SELECT a.name,a.handle,m.role FROM members m
-  JOIN accounts a ON a.id=m.account WHERE m.project=? ORDER BY a.handle`,id):[];
- return {...project,role,member,staff,pages,emailInvitations,members,communities:[],
+ const members=owner?await db.all(`SELECT a.name,a.handle,m.role FROM hosted_project_roles m
+  JOIN accounts a ON a.id=m.account WHERE m.project=? AND m.role<>'owner' ORDER BY a.handle`,id):[];
+ return {...project,role,member,staff,pages,emailInvitations,members,communities:owner?await availableProjectSpaces(db,user):[],
   drafts,critiques,editions:[],invitations:[],reports:[],decisions:[],chat:[],tags:[],emailPreferences:null};
 }
 async function sendProjectInvite(db,env,deliver,project,user,data){
+ if(project.space_id)throw fault(409,'Invite this reader through the linked community.');
  if(project.audience==='Personal')throw fault(409,'Change the audience to Invite only or Public before inviting readers.');
  if(!user.email_verified)throw fault(403,'Verify your own recovery email before sending an invitation.');
  if(!env.RESEND_API_KEY||!env.RESEND_FROM)throw fault(503,'Staging email delivery is awaiting Resend configuration.');
@@ -255,17 +272,21 @@ async function sendProjectInvite(db,env,deliver,project,user,data){
 }
 async function claimInvite(db,invite,user){
  if(!user?.email_verified||user.email!==invite.email)throw fault(403,'Verify the email address that received this invitation.');
- if(invite.accepted&&invite.accepted!==user.id)throw fault(404,'This invitation is unavailable.');
+ if(invite.accepted){
+  if(invite.accepted!==user.id||!await db.get('SELECT 1 FROM hosted_project_roles WHERE project=? AND account=?',invite.project,user.id))
+   throw fault(404,'This invitation is unavailable.');
+  return json({project:invite.project});
+ }
  // Guard each statement against withdrawal, changed audience, or a concurrent claim.
  const predicate=` FROM email_invites i JOIN projects p ON p.id=i.project
   JOIN accounts a ON a.id=? AND a.email_verified=1 AND a.email=i.email
-  WHERE i.id=? AND i.expires>? AND i.sent=1 AND p.audience<>'Personal'`;
+  WHERE i.id=? AND i.expires>? AND i.sent=1 AND p.audience<>'Personal' AND p.space_id IS NULL`;
  const now=Date.now();
  const [claimed]=await db.batch([
-  db.stmt(`UPDATE email_invites SET accepted=? WHERE id=? AND (accepted IS NULL OR accepted=?)
-   AND EXISTS (SELECT 1 ${predicate})`,user.id,invite.id,user.id,user.id,invite.id,now),
+  db.stmt(`UPDATE email_invites SET accepted=? WHERE id=? AND accepted IS NULL
+   AND EXISTS (SELECT 1 ${predicate})`,user.id,invite.id,user.id,invite.id,now),
   db.stmt(`INSERT INTO members(project,account,role) SELECT i.project,?,i.role ${predicate}
-   AND i.accepted=? ON CONFLICT(project,account) DO NOTHING`,user.id,user.id,invite.id,now,user.id)
+   AND i.accepted=? AND changes()=1 ON CONFLICT(project,account) DO NOTHING`,user.id,user.id,invite.id,now,user.id)
  ]);
  if(!claimed.meta.changes)throw fault(404,'This invitation is unavailable.');
  return json({project:invite.project});
@@ -297,7 +318,7 @@ async function stageRequest(request,env,deliver){
   }
   const member=unverified?null:user;
   const result=await discoveryRequest(db,{method:request.method,path:operation.slice('discovery/'.length),
-   query:new URL(request.url).searchParams,user:member,input:post?await boundedJson(request):undefined,pages:'site_visible_pages',
+   query:new URL(request.url).searchParams,user:member,input:post?await boundedJson(request):undefined,pages:'site_visible_pages',hostedRoles:true,
    access:id=>projectAccess(db,id,member),limit:()=>rate(db,'discovery:'+member.id,180),
    atomic:steps=>db.batch(steps.map(([sql,...values])=>db.stmt(sql,...values)))});
   if(result.media)return new Response(result.media.bytes,{headers:{'Content-Type':result.media.type,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
@@ -365,7 +386,14 @@ async function stageRequest(request,env,deliver){
   await rate(db,'login-account:'+handle,15);
   const account=await db.get('SELECT * FROM accounts WHERE handle=?',handle);
   if(!await checkPassword(account,data.password))throw fault(401,'The handle or password is incorrect.');
+  const factor=await readFactor(db,account);
+  if(factor)return json({challenge:await factorChallenge(db,account,'login',factor.secret)});
   return issueSession(db,env,account,prior,productionMode(env)?{emailVerified:Boolean(account.email_verified)}:{});
+ }
+ if(operation==='auth-login-code'&&post){
+  await rate(db,'factor-login:'+ip,45);
+  const {account}=await finishFactor(db,env,'login',await boundedJson(request),null,prior);
+  return issueSession(db,env,account,prior,{emailVerified:Boolean(account.email_verified)});
  }
  if(operation==='logout'&&post){
   if(prior)await db.run('DELETE FROM sessions WHERE proof=?',prior);
@@ -389,7 +417,9 @@ async function stageRequest(request,env,deliver){
  const join=/^email-join\/([a-f0-9]{64})$/.exec(operation);
  if(join){
   const invite=await inviteByToken(db,join[1]);
-  if(!invite||(invite.accepted&&invite.accepted!==user?.id))throw fault(404,'This invitation has expired or is unavailable.');
+  if(!invite||(invite.accepted&&(invite.accepted!==user?.id||
+   !await db.get('SELECT 1 FROM hosted_project_roles WHERE project=? AND account=?',invite.project,user.id))))
+   throw fault(404,'This invitation has expired or is unavailable.');
   if(post){
    if(!user)throw fault(401,'Sign in before accepting.');
    return claimInvite(db,invite,user);
@@ -417,7 +447,19 @@ async function stageRequest(request,env,deliver){
   },data:post?await boundedJson(request):undefined}));
  }
  if(productionMode(env)&&!user.email_verified&&!['auth-security','auth-email-start','auth-email-confirm','profile'].includes(operation))throw fault(403,'Confirm your email to open the Workshop.');
- if(operation==='auth-security'&&!post)return json({email:user.email||'',verified:Boolean(user.email_verified),method:'',phone:''});
+
+ if(operation==='auth-security'&&!post)return json({email:user.email||'',verified:Boolean(user.email_verified),
+  method:(await readFactor(db,user))?'totp':'',phone:''});
+ if(post&&['auth-factor-start','auth-disable-start','auth-factor-confirm','auth-disable-confirm'].includes(operation)){
+  await rate(db,'factor-settings:'+user.id,24);
+  const data=await boundedJson(request),purpose=operation.includes('disable')?'disable':'enable';
+  if(operation.endsWith('-start')){
+   if(!await checkPassword(user,data.password))throw fault(401,'The current password is incorrect.');
+   return json(await startFactor(db,env,user,purpose,data));
+  }
+  const {codes}=await finishFactor(db,env,purpose,data,user,prior);
+  return json({ok:true,codes});
+ }
  if(operation==='auth-email-start'&&post){
   const data=await boundedJson(request);
   await rate(db,'verify-email:'+user.id,6);
@@ -443,10 +485,13 @@ async function stageRequest(request,env,deliver){
   return json({account:accountView({...user,name})});
  }
  if(operation==='email-preferences'&&!post)return json({verified:Boolean(user.email_verified),events:{}});
- if(operation==='community'&&!post)return json({spaces:[]});
+ if(operation==='community'||operation.startsWith('community/')||operation==='community-notifications')
+  return json(await hostedCommunity(db,operation,request.method,user,()=>boundedJson(request),
+   ()=>isSiteAdmin(db,user),()=>rate(db,'community:'+user.id,180)));
  if(operation==='projects'&&!post){
-  const projects=await db.all(`SELECT p.*,CASE WHEN p.owner=? THEN 'owner' ELSE m.role END role FROM projects p
-   LEFT JOIN members m ON m.project=p.id AND m.account=? WHERE p.owner=? OR m.account IS NOT NULL ORDER BY p.created DESC`,user.id,user.id,user.id);
+  const projects=await db.all(`SELECT p.id,p.title,p.summary,p.kind,p.created,COALESCE(s.kind,p.audience) AS audience,r.role
+   FROM projects p JOIN hosted_project_roles r ON r.project=p.id AND r.account=?
+   LEFT JOIN community_spaces s ON s.id=p.space_id ORDER BY p.created DESC`,user.id);
   return json({projects,invitations:[]});
  }
  if(operation==='projects'&&post){
@@ -454,11 +499,11 @@ async function stageRequest(request,env,deliver){
   await rate(db,'new-project:'+user.id,15);
   if(data.start!==undefined)choose(data.start,['blank','seed'],'starting point');
   const id=uid(),now=Date.now(),draftId=data.start==='blank'?uid():null;
-  const metadata=projectDiscoveryMetadata(data);
+  const metadata=projectDiscoveryMetadata(data),scope=await projectAudience(db,user,data);
   await db.batch([
-   db.stmt('INSERT INTO projects VALUES (?,?,?,?,?,?,?)',id,user.id,field(data.title,180,'title'),
-    draftId?'Branching story':choose(data.kind,['Branching story','Draft workshop','Picture book'],'format'),choose(data.audience,audiences,'audience'),
-    field(data.summary??'',2000,'summary',true),now),
+   db.stmt('INSERT INTO projects (id,owner,title,kind,audience,summary,created,space_id) VALUES (?,?,?,?,?,?,?,?)',id,user.id,field(data.title,180,'title'),
+    draftId?'Branching story':choose(data.kind,['Branching story','Draft workshop','Picture book'],'format'),scope.audience,
+    field(data.summary??'',2000,'summary',true),now,scope.space),
    draftId?db.stmt("INSERT INTO drafts(id,project,owner,title,body,version,updated) VALUES (?,?,?,'','',1,?)",draftId,id,user.id,now):
     db.stmt('INSERT INTO pages(id,project,author,parent,title,body,created) VALUES (?,?,?,NULL,?,?,?)',
      uid(),id,user.id,field(data.seedTitle,180,'seed title'),field(data.seed,60000,'seed'),now),
@@ -486,6 +531,7 @@ async function stageRequest(request,env,deliver){
   if(!post&&!action)return json({project:await projectDetail(db,id,user)});
   if(post&&['draft','checkpoint','restore-draft','submit','review','critique','rate'].includes(action)){
    const {project,role}=await projectAccess(db,id,user);
+   if(project.archived)throw fault(409,'Reopen the linked group before changing this project.');
    return json(await hostedProjectStudio(db).handle(action,project,user,role,await boundedJson(request)));
   }
   if(post&&['email-invite','withdraw-email-invite','settings','member'].includes(action)){
@@ -495,19 +541,21 @@ async function stageRequest(request,env,deliver){
    if(action==='email-invite')return sendProjectInvite(db,env,deliver,project,user,data);
    if(action==='withdraw-email-invite')await db.run('DELETE FROM email_invites WHERE project=? AND id=? AND accepted IS NULL',id,field(data.id,36,'invitation'));
    if(action==='member'){
-    const member=await db.get('SELECT a.id FROM accounts a JOIN members m ON m.account=a.id WHERE m.project=? AND a.handle=?',id,handleOf(data.handle));
+    const member=await db.get("SELECT a.id FROM accounts a JOIN hosted_project_roles m ON m.account=a.id WHERE m.project=? AND m.role<>'owner' AND a.handle=?",id,handleOf(data.handle));
     if(!member)throw fault(404,'Project member unavailable.');
     const next=choose(data.role,[...roles,'none'],'project role');
+    if(next==='none'&&project.space_id)throw fault(409,'Remove access from the linked community’s membership page.');
     if(next==='none')await db.run('DELETE FROM members WHERE project=? AND account=?',id,member.id);
-    else await db.run('UPDATE members SET role=? WHERE project=? AND account=?',next,id,member.id);
+    else await db.run('INSERT INTO members(project,account,role) VALUES(?,?,?) ON CONFLICT(project,account) DO UPDATE SET role=excluded.role',id,member.id,next);
    }
    if(action==='settings'){
-    const audience=choose(data.audience,audiences,'audience');
+    const scope=await projectAudience(db,user,data);
     const [updated]=await db.batch([
-     db.stmt(`UPDATE projects SET audience=? WHERE id=? AND (?<>'Personal' OR
-      NOT EXISTS (SELECT 1 FROM members WHERE project=?))`,audience,id,audience,id),
+     db.stmt(`UPDATE projects SET audience=?,space_id=? WHERE id=? AND (?<>'Personal' OR space_id IS NOT NULL OR
+      NOT EXISTS (SELECT 1 FROM members WHERE project=?))`,scope.audience,scope.space,id,scope.audience,id),
+     db.stmt('DELETE FROM members WHERE project=? AND changes()=1 AND ? IS NOT ?',id,project.space_id,scope.space),
      db.stmt(`DELETE FROM email_invites WHERE project=? AND accepted IS NULL AND
-      EXISTS (SELECT 1 FROM projects WHERE id=? AND audience='Personal')`,id,id)
+      EXISTS (SELECT 1 FROM projects WHERE id=? AND (audience='Personal' OR space_id IS NOT NULL))`,id,id)
     ]);
     if(!updated.meta.changes)throw fault(409,'Remove members before changing to Personal.');
    }
@@ -528,6 +576,7 @@ export function createStagingWorker(deliver=sendResend){
   await db.batch([
    db.stmt('DELETE FROM sessions WHERE expires<=?',now),
    db.stmt('DELETE FROM auth_codes WHERE expires<=?',now),
+   db.stmt('DELETE FROM factor_challenges WHERE expires<=?',now),
    db.stmt('DELETE FROM email_invites WHERE expires<=?',now),
     db.stmt('DELETE FROM rate_limits WHERE window<?',Math.floor(now/(15*minute))-2),
     db.stmt('DELETE FROM continuity_checks WHERE updated<?',now-30*24*60*minute),

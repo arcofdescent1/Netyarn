@@ -6,13 +6,14 @@ const fs=require('node:fs/promises');
 const http=require('node:http');
 const os=require('node:os');
 const path=require('node:path');
-const {randomUUID}=require('node:crypto');
+const {randomUUID,randomBytes,pbkdf2Sync}=require('node:crypto');
 const {createSharedApi}=require('./shared-api.cjs');
 const {totp}=require('./account-security.cjs');
 const liveAi=process.argv.includes('--live-ai');
 const hostedAi=process.argv.includes('--hosted-ai');
 const hostedEditorial=process.argv.includes('--hosted-editorial');
 const hostedDiscovery=process.argv.includes('--hosted-discovery');
+const hostedCommunity=process.argv.includes('--hosted-community');
 const productionDiscovery=process.argv.includes('--production-discovery');
 const hostedStudio=hostedDiscovery||hostedAi||hostedEditorial||process.argv.includes('--hosted-studio');
 const hostedFooter=process.argv.includes('--hosted-footer');
@@ -109,7 +110,7 @@ async function main(){
   api=createSharedApi({filename:':memory:',origin,sendJson,deliver:async message=>deliveries.push(message),async requestBytes(req){
    const chunks=[];for await(const chunk of req)chunks.push(chunk);return Buffer.concat(chunks);
   }});
-  if(hostedStudio||hostedFooter||hostedAdmin||hostedSignupLayout)origin='https://netyarn-staging.dseppi.workers.dev';
+  if(hostedCommunity||hostedStudio||hostedFooter||hostedAdmin||hostedSignupLayout)origin='https://netyarn-staging.dseppi.workers.dev';
   if(productionDiscovery)origin='https://www.netyarn.com';
   const chromeArgs=['--headless','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+temp];
   browser=spawn(process.env.NETYARN_QA_CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -205,6 +206,151 @@ async function main(){
    return {evaluate,open,click,form,register,text,waitFor,reload,viewport};
   }
 
+  if(hostedCommunity){
+   const [owner,writer,reporter,moderator]=await Promise.all(Array.from({length:4},()=>client()));
+   const fixture={prefix:'phase2-'+randomUUID().slice(0,8),spaces:[],projects:[]};
+   const accounts=[owner,writer,reporter,moderator];
+   const labels=['Owner','Writer','Reporter','Moderator'];
+   const password=randomUUID();
+   await fs.writeFile(path.join(__dirname,'.netyarn-data','hosted-community-fixture.json'),JSON.stringify(fixture));
+   const fixtureSql=path.join(temp,'phase2-staging.sql');
+   await fs.writeFile(fixtureSql,labels.map((label,i)=>{
+    const salt=randomBytes(16).toString('hex'),hash=pbkdf2Sync(password,salt,100000,32,'sha256').toString('hex'),handle=fixture.prefix+'-'+i;
+    return `INSERT INTO accounts(id,handle,name,real_name,salt,password_hash,email,email_verified)
+     VALUES ('${randomUUID()}','${handle}','Phase 2 QA ${label}','Disposable staging fixture','${salt}','${hash}','${handle}@example.invalid',1);`;
+   }).join('\n')+`\nINSERT INTO forum_moderators(account,granted_by) SELECT m.id,o.id FROM accounts m,accounts o
+    WHERE m.handle='${fixture.prefix}-3' AND o.handle='${fixture.prefix}-0';`);
+   await new Promise((resolve,reject)=>{
+    const proc=spawn(process.execPath,['node_modules/wrangler/bin/wrangler.js','d1','execute','netyarn-staging','--remote',
+     '--config','wrangler.staging.jsonc','--yes','--file',fixtureSql],{cwd:__dirname,stdio:['ignore','ignore','pipe']});
+    let errors='';
+    proc.stderr.on('data',chunk=>errors+=chunk);
+    proc.once('error',reject);
+    proc.once('close',code=>code===0?resolve():reject(Error('Could not provision the staging accounts. '+errors.replace(/[a-f0-9]{32,}/g,'[redacted]').slice(-1200))));
+   });
+   for(const [i,browser] of accounts.entries()){
+    await browser.open('#shared');
+    await browser.form('login',{handle:fixture.prefix+'-'+i,password});
+    await browser.text('New project');
+   }
+   const call=(browser,route,data)=>browser.evaluate(`sharedRequest(${JSON.stringify(route)},${JSON.stringify(data)})`);
+   const status=async(browser,path)=>browser.evaluate(`fetch('/api/shared/'+${JSON.stringify(path)},{cache:'no-store'}).then(r=>r.status)`);
+   await owner.click('#main-navigation a[href="#shared/community"]');
+   await owner.click('a[href="#shared/community/new"]');
+   await owner.form('community-create',{kind:'Group',title:'Private workshop '+fixture.prefix,description:'Staging QA',policy:'Invite only'});
+   await owner.text('Manage members');
+   const space=await owner.evaluate('location.hash.split("/").at(-1)'),route='community/'+space;
+   fixture.spaces.push(space);
+   await fs.writeFile(path.join(__dirname,'.netyarn-data','hosted-community-fixture.json'),JSON.stringify(fixture));
+   await writer.open('#shared/'+route);
+   await writer.text('Community unavailable');
+   for(let i=1;i<=3;i++){
+    await owner.form('community-invite',{handle:fixture.prefix+'-'+i,role:i===3?'moderator':'member'});
+    await until(async()=> (await call(accounts[i],'community')).invitations.some(item=>item.space===space),'invitation delivery');
+    await accounts[i].open('#shared/community');
+    await accounts[i].form('community-offer',{},'button[value=accept]');
+    await accounts[i].text('Discussions');
+   }
+   await writer.form('community-post',{title:'Scene critique',body:'Does the ending make sense?'});
+   await reporter.reload();
+   await reporter.text('Scene critique');
+   const top=(await call(reporter,route)).posts[0].id;
+   await reporter.form('community-post',{body:'The final line lands well.'},'button[type=submit]',1);
+   await writer.reload();await writer.text('The final line lands well.');
+   await writer.click('#shared-bell');
+   await writer.click('[data-community-notice]');
+   await until(()=>writer.evaluate('document.activeElement?.id.startsWith("community-post-")'),'reply notification focus');
+   const reply=(await call(writer,route)).posts.find(post=>post.parent===top);
+   await call(writer,route+'/post',{parent:reply.id,body:'Thanks, I revised the opening too.'});
+   await reporter.form('community-report',{reason:'Review the content of the opening post.'});
+   await moderator.reload();await moderator.text('Awaiting review');
+   await moderator.form('community-moderate',{decision:'hide',reason:'Clarify source acknowledgments.'});
+   await writer.reload();await writer.text('Clarify source acknowledgments.');
+   await writer.form('community-appeal',{reason:'The draft now credits the source.'});
+   await owner.reload();await owner.text('The draft now credits the source.');
+   await owner.form('community-verdict',{decision:'granted',reason:'Acknowledgments are now clear.'});
+   await reporter.reload();await reporter.text('Acknowledgments are now clear.');
+   assert.ok((await call(reporter,route)).posts.some(post=>post.id===top));
+   await owner.open('#shared/new');
+   await owner.form('project',{start:'seed',title:'Private branch '+fixture.prefix,kind:'Branching story',audience:'Group',spaceId:space,seedTitle:'A private opening',seed:'A note for members only.'});
+   await owner.waitFor('[data-shared-map]');
+   const project=await owner.evaluate('location.hash.split("/")[2]');
+   fixture.projects.push(project);
+   await fs.writeFile(path.join(__dirname,'.netyarn-data','hosted-community-fixture.json'),JSON.stringify(fixture));
+   const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ioAAAAASUVORK5CYII=';
+   const cover='discovery/media/project/'+project+'/cover';
+   await call(owner,cover,{image,alt:'A private workshop cover'});
+   assert.equal(await status(writer,cover),200);
+   await owner.open('#shared/'+route);
+   await owner.waitFor('form[data-shared-form="community-member"]');
+   const memberIndex=await owner.evaluate(`[...document.querySelectorAll('form[data-shared-form="community-member"]')]
+    .findIndex(form=>form.elements.handle.value===${JSON.stringify(fixture.prefix+'-1')})`);
+   assert.ok(memberIndex>=0);
+   await owner.form('community-member',{role:'moderator'},'button[type=submit]',memberIndex);
+   await until(async()=> (await call(writer,route)).permissions.staff,'role change');
+   await owner.form('community-member',{role:'none'},'button[type=submit]',memberIndex);
+   await until(async()=>await status(writer,'project/'+project)===404,'revoked project direct link');
+   assert.equal(await status(writer,cover),404);
+   assert.equal(await status(writer,route),404);
+   assert.ok(!(await call(writer,'discovery/library')).projects.some(item=>item.id===project));
+   assert.equal((await call(writer,'discovery/catalog?q='+fixture.prefix)).total,0);
+   assert.ok(!(await call(writer,'community-notifications')).items.some(item=>item.space===space));
+   await owner.form('community-invite',{handle:fixture.prefix+'-1',role:'member'});
+   await until(async()=> (await call(writer,'community')).invitations.some(item=>item.space===space),'reinvitation delivery');
+   await writer.open('#shared/community');
+   await writer.form('community-offer',{},'button[value=accept]');
+   await writer.text('Discussions');
+   assert.equal(await status(writer,cover),200);
+   const shared=(await call(writer,'project/'+project)).project;
+   const continuation=await call(writer,'project/'+project+'/draft',{parent:shared.pages[0].id,title:'A continuation',body:'The key opened the gate.'});
+   assert.ok(continuation.id);
+   await owner.open('#shared/community/new');
+   await owner.form('community-create',{kind:'Guild',title:'Continuity guild '+fixture.prefix,policy:'Request to join'});
+   await owner.text('Manage members');
+   const guild=await owner.evaluate('location.hash.split("/").at(-1)');
+   fixture.spaces.push(guild);
+   await fs.writeFile(path.join(__dirname,'.netyarn-data','hosted-community-fixture.json'),JSON.stringify(fixture));
+   await moderator.open('#shared/community/'+guild);
+   await moderator.form('community-join',{});
+   await moderator.text('Your request is pending.');
+   await owner.reload();
+   await owner.form('community-offer',{},'button[value=accept]');
+   await until(async()=> (await call(moderator,'community/'+guild)).permissions.member,'guild request approval');
+   await moderator.reload();await moderator.text('Discussions');
+   await writer.click('#main-navigation a[href="#shared/community/forum"]');
+   const forumTitle='Forum continuity test '+fixture.prefix;
+   await writer.form('community-post',{title:forumTitle,body:'A second pair of eyes on chronology.'});
+   await writer.text(forumTitle);
+   await moderator.open('#shared/community/forum');
+   await moderator.text(forumTitle);
+   const forumPost=(await call(moderator,'community/forum')).posts.find(post=>post.title===forumTitle);
+   await call(moderator,'community/forum/pin',{post:forumPost.id,pin:'Critique request'});
+   await call(reporter,'community/forum/vote',{post:forumPost.id,vote:1,active:1});
+   await moderator.reload();
+   await until(()=>moderator.evaluate(`document.querySelector("#community-post-${forumPost.id}")?.innerText.includes("Critique request")`),'forum pin');
+   await writer.open('#shared/profile');
+   await writer.click('[data-shared-auth=factor-start]');
+   await writer.form('auth-factor-start',{password});
+   await writer.waitFor('.auth-qr svg');
+   const key=await writer.evaluate('document.querySelector(".auth-key").textContent');
+   const bits=[...key].map(char=>'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(char).toString(2).padStart(5,'0')).join('');
+   const hex=Buffer.from(bits.match(/.{8}/g).map(byte=>parseInt(byte,2))).toString('hex');
+   await writer.form('auth-factor-confirm',{code:totp(hex,Math.floor(Date.now()/30000))});
+   await writer.waitFor('.auth-recovery-codes code');
+   const code=await writer.evaluate('document.querySelector(".auth-recovery-codes code").textContent');
+   const recovery=await client();
+   await recovery.open('#shared');
+   await recovery.form('login',{handle:fixture.prefix+'-1',password});
+   await recovery.form('auth-login-code',{code});
+   await recovery.text('New project');
+   const replay=await client();
+   await replay.open('#shared');
+   await replay.form('login',{handle:fixture.prefix+'-1',password});
+   await replay.form('auth-login-code',{code});
+   await until(()=>replay.evaluate('document.querySelector("#account-auth [role=alert]")?.textContent.includes("already been used")'),'one-time recovery rejection');
+   console.log('Live staging verified group invites, threaded replies, moderation and appeal, role changes, revocation and rejoin, and authenticator recovery with independent accounts.');
+   return;
+  }
   if(productionDiscovery){
    const guest=await client();
    await guest.open('#shared/home');

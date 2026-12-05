@@ -21,10 +21,10 @@ export function hostedProjectStudio(db){
  }
  function accessClause(project,account,roles){
   return {
-   query:`EXISTS (SELECT 1 FROM projects project_access WHERE project_access.id=? AND
-    (project_access.owner=? OR EXISTS (SELECT 1 FROM members m WHERE m.project=project_access.id AND m.account=?
-      AND m.role IN (${roles.map(()=>'?').join(',')}))))`,
-   values:[project,account,account,...roles]
+   query:`EXISTS (SELECT 1 FROM hosted_project_roles r JOIN projects p ON p.id=r.project
+    LEFT JOIN community_spaces s ON s.id=p.space_id WHERE r.project=? AND r.account=? AND COALESCE(s.archived,0)=0
+     AND r.role IN ('owner'${roles.filter(role=>role!=='owner').map(()=>',?').join('')}))`,
+   values:[project,account,...roles.filter(role=>role!=='owner')]
   };
  }
  async function draftContext(project,user,role,data,existing){
