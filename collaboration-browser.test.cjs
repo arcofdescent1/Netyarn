@@ -15,6 +15,7 @@ const hostedEditorial=process.argv.includes('--hosted-editorial');
 const hostedStudio=hostedAi||hostedEditorial||process.argv.includes('--hosted-studio');
 const hostedFooter=process.argv.includes('--hosted-footer');
 const hostedAdmin=process.argv.includes('--hosted-admin');
+const hostedSignupLayout=process.argv.includes('--hosted-signup-layout');
 const localBridge='http://127.0.0.1:4189';
 
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -106,7 +107,7 @@ async function main(){
   api=createSharedApi({filename:':memory:',origin,sendJson,deliver:async message=>deliveries.push(message),async requestBytes(req){
    const chunks=[];for await(const chunk of req)chunks.push(chunk);return Buffer.concat(chunks);
   }});
-  if(hostedStudio||hostedFooter||hostedAdmin)origin='https://netyarn-staging.dseppi.workers.dev';
+  if(hostedStudio||hostedFooter||hostedAdmin||hostedSignupLayout)origin='https://netyarn-staging.dseppi.workers.dev';
   const chromeArgs=['--headless','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+temp];
   browser=spawn(process.env.NETYARN_QA_CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe',
    [...chromeArgs,'about:blank'],{windowsHide:true,stdio:['ignore','ignore','pipe']});
@@ -201,6 +202,23 @@ async function main(){
    return {evaluate,open,click,form,register,text,waitFor,reload,viewport};
   }
 
+  if(hostedSignupLayout){
+   const guest=await client();
+   await guest.open('#shared');
+   await guest.click('#account-auth [data-shared-auth=register]');
+   await guest.waitFor('.auth-policy-check');
+   for(const width of [1000,375]){
+    await guest.viewport(width,820);
+    const geometry=await guest.evaluate(`(()=>{
+     const label=document.querySelector('.auth-policy-check'),input=label.querySelector('input'),text=label.querySelector('span');
+     const box=input.getBoundingClientRect(),line=text.getBoundingClientRect();
+     return {height:box.height,offset:Math.abs(box.top+box.height/2-(line.top+parseFloat(getComputedStyle(text).lineHeight)/2))};
+    })()`);
+    assert.ok(geometry.height<22&&geometry.offset<=2,JSON.stringify({width,...geometry}));
+   }
+   console.log('Signup checkbox aligns with the first line of the consent text on desktop and mobile.');
+   return;
+  }
   if(hostedAdmin){
    const admin=await client(),member=await client();
    await admin.open('#shared');

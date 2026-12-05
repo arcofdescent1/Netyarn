@@ -886,7 +886,7 @@ body.map-fullscreen .shared-workspace:has([data-shared-story-map])>.shared-proje
 .auth-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 #account-auth label{font-size:.92rem;margin:10px 0}
 #account-auth label small{margin-left:5px;font-weight:400}
-#account-auth form input:not([type=radio]){min-height:42px}
+#account-auth form input:not([type=radio]):not([type=checkbox]){min-height:42px}
 .auth-password{display:block;position:relative}
 #account-auth .auth-password input{padding-right:47px}
 #account-auth .auth-password button{position:absolute;right:3px;bottom:2px}
@@ -944,7 +944,7 @@ body>main{width:100%;flex:1 0 auto;margin-block:0}
 .site-info-document form{margin-top:.5rem}
 .site-info-rail{display:grid;gap:1.15rem;background:var(--tint);padding:16px;border:1px solid var(--line);border-radius:13px}
 .auth-policy-check{display:flex;align-items:flex-start;gap:.55rem}
-.auth-policy-check input{width:auto;flex:none;margin-top:.32em}
+.auth-policy-check input{width:1em;height:1em;flex:none;margin:.275em 0 0;padding:0}
 .auth-policy-check a,#account-auth .auth-hint a{color:var(--green);text-decoration:underline;text-underline-offset:.14em}
 .auth-password-check{margin:-.3rem 0 .65rem}
 .auth-password-check.met{color:var(--green)}
