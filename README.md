@@ -11,3 +11,7 @@ Run `npm ci` to install the pinned Cloudflare tooling. Run `npm test` for API an
 ## Cloudflare
 
 The [release guide](RELEASE.md) covers the static preview and the separate requirements for a production release with shared accounts. The [architecture](ARCHITECTURE.md) describes how to move shared data and background jobs off the loopback development server.
+
+## Parity baseline
+
+See [the Phase 0 parity baseline](PARITY.md) for workflow acceptance, environment status, and the linked control and API inventory. Run `npm run parity:check` to detect drift.

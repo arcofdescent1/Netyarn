@@ -18,6 +18,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm run parity:check
       - name: Run API and browser tests
         run: npm test
       - run: npm run preview:check

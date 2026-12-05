@@ -1,0 +1,2823 @@
+{
+  "format": 1,
+  "workflows": 61,
+  "releaseStatus": {
+    "staging": {
+      "W01": "Partial",
+      "W02": "Partial",
+      "W03": "Partial",
+      "W04": "Partial",
+      "W05": "Available",
+      "W06": "Partial",
+      "W07": "Partial",
+      "W08": "Missing",
+      "W09": "Partial",
+      "W10": "Missing",
+      "W11": "Partial",
+      "W12": "Missing",
+      "W13": "Missing",
+      "W14": "Available",
+      "W15": "Partial",
+      "W16": "Partial",
+      "W17": "Missing",
+      "W18": "Missing",
+      "W19": "Available",
+      "W20": "Available",
+      "W21": "Available",
+      "W22": "Partial",
+      "W23": "Missing",
+      "W24": "Missing",
+      "W25": "Missing",
+      "W26": "Partial",
+      "W27": "Missing",
+      "W28": "Partial",
+      "W29": "Missing",
+      "W30": "Missing",
+      "W31": "Partial",
+      "W32": "Partial",
+      "W33": "Partial",
+      "W34": "Missing",
+      "W35": "Missing",
+      "W36": "Missing",
+      "W37": "Missing",
+      "W38": "Missing",
+      "W39": "Partial",
+      "W40": "Missing",
+      "A01": "Available",
+      "A02": "Missing",
+      "A03": "Available",
+      "A04": "Partial",
+      "A05": "Partial",
+      "A06": "Missing",
+      "A07": "Missing",
+      "A08": "Partial",
+      "A09": "Available",
+      "A10": "Missing",
+      "A11": "Partial",
+      "A12": "Available",
+      "A13": "Partial",
+      "A14": "Missing",
+      "A15": "Missing",
+      "A16": "Missing",
+      "A17": "Partial",
+      "A18": "Missing",
+      "A19": "Available",
+      "A20": "Available",
+      "A21": "Partial"
+    },
+    "production": {
+      "W01": "Partial",
+      "W02": "Partial",
+      "W03": "Partial",
+      "W04": "Partial",
+      "W05": "Available",
+      "W06": "Partial",
+      "W07": "Partial",
+      "W08": "Missing",
+      "W09": "Partial",
+      "W10": "Missing",
+      "W11": "Partial",
+      "W12": "Missing",
+      "W13": "Missing",
+      "W14": "Available",
+      "W15": "Partial",
+      "W16": "Partial",
+      "W17": "Missing",
+      "W18": "Missing",
+      "W19": "Available",
+      "W20": "Available",
+      "W21": "Available",
+      "W22": "Partial",
+      "W23": "Missing",
+      "W24": "Missing",
+      "W25": "Missing",
+      "W26": "Partial",
+      "W27": "Missing",
+      "W28": "Partial",
+      "W29": "Missing",
+      "W30": "Missing",
+      "W31": "Partial",
+      "W32": "Partial",
+      "W33": "Partial",
+      "W34": "Missing",
+      "W35": "Missing",
+      "W36": "Missing",
+      "W37": "Missing",
+      "W38": "Missing",
+      "W39": "Partial",
+      "W40": "Missing",
+      "A01": "Available",
+      "A02": "Missing",
+      "A03": "Available",
+      "A04": "Partial",
+      "A05": "Partial",
+      "A06": "Missing",
+      "A07": "Missing",
+      "A08": "Partial",
+      "A09": "Available",
+      "A10": "Missing",
+      "A11": "Partial",
+      "A12": "Available",
+      "A13": "Partial",
+      "A14": "Missing",
+      "A15": "Missing",
+      "A16": "Missing",
+      "A17": "Partial",
+      "A18": "Missing",
+      "A19": "Available",
+      "A20": "Available",
+      "A21": "Partial"
+    }
+  },
+  "modules": {
+    "account-mail.cjs": {
+      "workflows": [
+        "A03",
+        "A04",
+        "A21"
+      ],
+      "sha256": "73a052d3fcca84b8a91bc559a9edfb9fbf9c0cbf8d29b9855fbcdcd35c154f36",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": [
+        "email_notification_jobs",
+        "email_preferences",
+        "email_project_invites"
+      ]
+    },
+    "account-security.cjs": {
+      "workflows": [
+        "W02",
+        "A01",
+        "A02"
+      ],
+      "sha256": "dbf7977f708076a7e75cdf576f4eb8dee863896f66280f29b8bb9d7a26d9704c",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [
+        "auth-disable-confirm",
+        "auth-disable-start",
+        "auth-email-confirm",
+        "auth-email-start",
+        "auth-factor-confirm",
+        "auth-factor-start",
+        "auth-forgot",
+        "auth-login-code",
+        "auth-reset",
+        "auth-security"
+      ],
+      "handlers": [],
+      "resources": [
+        "account_security",
+        "auth_challenges",
+        "auth_recovery_codes"
+      ]
+    },
+    "cloudflare/migrations/0001_staging.sql": {
+      "workflows": [
+        "W02",
+        "W04",
+        "W09",
+        "W28",
+        "A01",
+        "A03"
+      ],
+      "sha256": "862f4ab6c2a0f24d273287cc356b90abfd4849b9a759a626686a0473b62b1b20",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": [
+        "accounts",
+        "auth_codes",
+        "email_invites",
+        "members",
+        "pages",
+        "projects",
+        "rate_limits",
+        "sessions"
+      ]
+    },
+    "cloudflare/migrations/0002_shared_studio.sql": {
+      "workflows": [
+        "W04",
+        "W11",
+        "W14",
+        "W15",
+        "W20",
+        "W22"
+      ],
+      "sha256": "4ffeb7736aa3d1e14ed650e2225e7533095fbdce4e223e6d12c31e346fc3635e",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": [
+        "draft_checkpoints",
+        "drafts",
+        "project_critiques",
+        "project_ratings"
+      ]
+    },
+    "cloudflare/migrations/0003_continuity_checkpoints.sql": {
+      "workflows": [
+        "A12"
+      ],
+      "sha256": "7c635da0f4d280d313f9af62492b84729f95b038bc82f718be5db317d163ec1a",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": [
+        "continuity_check_batches",
+        "continuity_checks"
+      ]
+    },
+    "cloudflare/migrations/0004_support_requests.sql": {
+      "workflows": [
+        "A19"
+      ],
+      "sha256": "a2f6f8b63351b1b0b665172233fa44dc22ef11cc4cad99314148edb046cb171a",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": [
+        "support_requests"
+      ]
+    },
+    "cloudflare/migrations/0005_support_alerts.sql": {
+      "workflows": [
+        "A19",
+        "A21"
+      ],
+      "sha256": "da462ee6c5dfd6fa7bfdc73364b512786c875a2d6dd9610e28031d92b98105d3",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": []
+    },
+    "cloudflare/migrations/0006_terms_acceptances.sql": {
+      "workflows": [
+        "W02",
+        "A01",
+        "A19"
+      ],
+      "sha256": "c73c5c5296503f61efe9e107418651e533a7bc7e875769f7f1096d849c124a0f",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": [
+        "terms_acceptances"
+      ]
+    },
+    "cloudflare/migrations/0007_site_admin.sql": {
+      "workflows": [
+        "W26",
+        "W31",
+        "A19",
+        "A20"
+      ],
+      "sha256": "25d99685c030fafdcb1cd275f690bf8a802b4eb438a4db5a4399b561e4d239aa",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": [
+        "site_admin_events",
+        "site_admins",
+        "site_hidden_critiques",
+        "site_hidden_images",
+        "site_hidden_pages",
+        "site_reports",
+        "site_visible_critiques",
+        "site_visible_pages"
+      ]
+    },
+    "cloudflare/migrations/0008_admin_enrollments.sql": {
+      "workflows": [
+        "A20"
+      ],
+      "sha256": "3019a7e0714d1e35a434e417e8ffc528d87041fd0aef359831efb24fdc7f7198",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": [
+        "site_admin_enrollments"
+      ]
+    },
+    "cloudflare/production.mjs": {
+      "workflows": [
+        "A19",
+        "A20",
+        "A21"
+      ],
+      "sha256": "14fe5b8d4c243db9a89c0d99d39f26b0ce35076a2ab00577e7eb5bd979f0a131",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [
+        "/api/production/health",
+        "api/production/health"
+      ],
+      "handlers": [],
+      "resources": []
+    },
+    "cloudflare/shared-studio.mjs": {
+      "workflows": [
+        "W04",
+        "W11",
+        "W14",
+        "W15",
+        "W20",
+        "W22",
+        "A09"
+      ],
+      "sha256": "9ca2f7cbce055386067372f2c4241b64238a2ee5be07934faa8cd862514747e8",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [
+        "checkpoint",
+        "critique",
+        "draft",
+        "rate",
+        "restore-draft",
+        "review",
+        "submit"
+      ],
+      "handlers": [],
+      "resources": []
+    },
+    "cloudflare/site-admin.mjs": {
+      "workflows": [
+        "W26",
+        "W31",
+        "A19",
+        "A20"
+      ],
+      "sha256": "3ce2e5ece07bcabdf74455b70c1fd2e9c313a393d0f8b9cc14fe2844851cbb28",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [
+        "hide",
+        "reopen",
+        "restore"
+      ],
+      "handlers": [],
+      "resources": []
+    },
+    "cloudflare/staging.mjs": {
+      "workflows": [
+        "W02",
+        "W04",
+        "W09",
+        "W11",
+        "W14",
+        "W15",
+        "W26",
+        "W28",
+        "W31",
+        "W33",
+        "A01",
+        "A03",
+        "A04",
+        "A06",
+        "A08",
+        "A19",
+        "A20",
+        "A21"
+      ],
+      "sha256": "a7ade6b76df26859ec1f1bfce2bc72004181308b12d22e5d759179246598efc8",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [
+        "api/shared/",
+        "api/staging/health",
+        "auth-email-confirm",
+        "auth-email-start",
+        "auth-forgot",
+        "auth-security",
+        "community",
+        "discover",
+        "email-invite",
+        "email-preferences",
+        "login",
+        "logout",
+        "member",
+        "profile",
+        "projects",
+        "register",
+        "session",
+        "settings",
+        "site-report",
+        "studio-ai",
+        "support",
+        "withdraw-email-invite"
+      ],
+      "handlers": [],
+      "resources": []
+    },
+    "cloudflare/studio-ai.mjs": {
+      "workflows": [
+        "W21",
+        "W22",
+        "A11",
+        "A12",
+        "A21"
+      ],
+      "sha256": "71e2ab873f4a93c90321a59ce6abd4d0094e865fcd19e30034a48c53656402fd",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [
+        "resume",
+        "start",
+        "status"
+      ],
+      "handlers": [],
+      "resources": []
+    },
+    "dist/account-auth.js": {
+      "workflows": [
+        "W02",
+        "A01",
+        "A02"
+      ],
+      "sha256": "6afed9f8b66f97f566ad657b7d3840bc904a5426135221beeacd9541a6f5617b",
+      "screens": [
+        "#info/privacy",
+        "#info/terms"
+      ],
+      "controls": [],
+      "fields": [
+        "code",
+        "email",
+        "handle",
+        "method",
+        "name",
+        "password",
+        "phone",
+        "realName",
+        "stagingCode",
+        "termsVersion"
+      ],
+      "catalogEntries": [],
+      "api": [
+        "auth-email-confirm"
+      ],
+      "handlers": [
+        "change",
+        "click",
+        "close",
+        "hashchange",
+        "input"
+      ],
+      "resources": []
+    },
+    "dist/account-mail.js": {
+      "workflows": [
+        "A03",
+        "A04"
+      ],
+      "sha256": "26383a896b3230ebf48e289770142abbe5a4e74d0f1a3aa31d70416e118dae5e",
+      "screens": [],
+      "controls": [
+        "accept-email-invitation",
+        "email-preferences",
+        "withdraw-email-invite"
+      ],
+      "fields": [
+        "email",
+        "paused",
+        "role"
+      ],
+      "catalogEntries": [
+        "false · No email",
+        "inherit · Use account default",
+        "true · Send email"
+      ],
+      "api": [
+        "accept-email-invitation",
+        "email-join/",
+        "email-preferences",
+        "project-email-invite",
+        "project/",
+        "withdraw-email-invite"
+      ],
+      "handlers": [],
+      "resources": []
+    },
+    "dist/account-menu.js": {
+      "workflows": [
+        "W02",
+        "W35",
+        "W39",
+        "A01"
+      ],
+      "sha256": "0246df7670247f7c023d5747b3a42450825d3acffa35596848b3d2836338ef6e",
+      "screens": [],
+      "controls": [],
+      "fields": [
+        "theme",
+        "visibility"
+      ],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [
+        "beforetoggle",
+        "click",
+        "hashchange"
+      ],
+      "resources": []
+    },
+    "dist/app.js": {
+      "workflows": [
+        "W01",
+        "W05",
+        "W09",
+        "W14",
+        "W31",
+        "W39"
+      ],
+      "sha256": "21d8214946cf22713f3806a2f6b283498c4521c0bb61d986b1909c07fe7395df",
+      "screens": [
+        "#tree"
+      ],
+      "controls": [
+        "approve",
+        "audio",
+        "author-profile",
+        "contribute",
+        "edition",
+        "feature",
+        "feedback",
+        "filter",
+        "guild",
+        "post",
+        "print",
+        "profile",
+        "read",
+        "report",
+        "report-image",
+        "resolve",
+        "select",
+        "vote"
+      ],
+      "fields": [
+        "age",
+        "alt",
+        "audience",
+        "bio",
+        "body",
+        "details",
+        "endpoint",
+        "focus",
+        "genre",
+        "image",
+        "name",
+        "notes",
+        "reason",
+        "role",
+        "scope",
+        "skills",
+        "teaser",
+        "theme",
+        "title"
+      ],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [
+        "click",
+        "error",
+        "hashchange",
+        "load"
+      ],
+      "resources": []
+    },
+    "dist/author-profiles.js": {
+      "workflows": [
+        "W34",
+        "A05"
+      ],
+      "sha256": "4b1eb9b7eba88102143689d5be9b34e154162e259b72c4e4247e400724f43501",
+      "screens": [
+        "home"
+      ],
+      "controls": [
+        "author-close",
+        "author-follow",
+        "author-message",
+        "author-message-back",
+        "author-open-work",
+        "open-project"
+      ],
+      "fields": [
+        "body"
+      ],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [
+        "close",
+        "submit"
+      ],
+      "resources": []
+    },
+    "dist/branch-map.js": {
+      "workflows": [
+        "W05",
+        "W06",
+        "W07"
+      ],
+      "sha256": "88774127a52c535ddb3a078552bcb1a10432201e98278737c34ba83b6bbacfde",
+      "screens": [
+        "tree"
+      ],
+      "controls": [
+        "branch-batch",
+        "branch-detail-jump",
+        "branch-jump",
+        "branch-open",
+        "branch-search",
+        "wide-demo"
+      ],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [
+        "change",
+        "input"
+      ],
+      "resources": []
+    },
+    "dist/collaboration.js": {
+      "workflows": [
+        "W11",
+        "W12",
+        "W13",
+        "W14",
+        "W22"
+      ],
+      "sha256": "0c028fb2af15eb5b08cdd513e578d8c109b4e179ccd57007b9a235c031bb7a37",
+      "screens": [
+        "#inbox"
+      ],
+      "controls": [
+        "assist",
+        "chat-members",
+        "chat-thread",
+        "communication",
+        "continuity",
+        "dm-thread",
+        "edit-decision",
+        "forum-back",
+        "forum-open",
+        "forum-reply",
+        "forum-report",
+        "forum-sort",
+        "forum-tag",
+        "forum-vote",
+        "report-decision",
+        "rights-edit",
+        "save-draft",
+        "spell",
+        "suggest-edits",
+        "topic"
+      ],
+      "fields": [
+        "after",
+        "ai",
+        "audioPermission",
+        "before",
+        "body",
+        "details",
+        "editionPermission",
+        "extendPermission",
+        "facts",
+        "focus",
+        "members",
+        "message",
+        "name",
+        "note",
+        "reason",
+        "reply",
+        "seed",
+        "status",
+        "tag",
+        "title",
+        "to",
+        "verifiedRights",
+        "visibility"
+      ],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [
+        "beforetoggle",
+        "click",
+        "hashchange",
+        "submit",
+        "toggle"
+      ],
+      "resources": []
+    },
+    "dist/community-hub.js": {
+      "workflows": [
+        "W25",
+        "W27",
+        "W29",
+        "W30"
+      ],
+      "sha256": "5e8909bfab9eb6969e81618add8a7a8bbfbab258a2eef497317b0dce798527d2",
+      "screens": [
+        "#guilds",
+        "guilds"
+      ],
+      "controls": [
+        "community-edit",
+        "community-invite",
+        "community-membership",
+        "community-moderator",
+        "community-pin",
+        "community-post",
+        "community-post-visibility",
+        "community-reply",
+        "community-request-decision",
+        "community-reset",
+        "community-revoke",
+        "community-section-jump",
+        "community-tab",
+        "community-vote",
+        "discuss",
+        "follow-room",
+        "new-group",
+        "new-guild",
+        "report-post",
+        "room",
+        "space-archive",
+        "space-lock",
+        "space-project"
+      ],
+      "fields": [
+        "avatar",
+        "body",
+        "cover",
+        "description",
+        "end",
+        "join",
+        "listed",
+        "name",
+        "note",
+        "purpose",
+        "title",
+        "type"
+      ],
+      "catalogEntries": [
+        "community-activity · Activity",
+        "community-discussions · Discussions",
+        "community-management · Manage",
+        "community-members · Members",
+        "community-projects · Projects",
+        "discover · Discover guilds",
+        "mine · My spaces"
+      ],
+      "api": [],
+      "handlers": [
+        "change",
+        "input",
+        "toggle"
+      ],
+      "resources": []
+    },
+    "dist/demo-messaging.js": {
+      "workflows": [
+        "W40",
+        "A06"
+      ],
+      "sha256": "9a48eb34c434f67e5a31618b838a89ccdd5fdd08e7c0ec4c7482438df8cdeb14",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": []
+    },
+    "dist/discussion-activity.js": {
+      "workflows": [
+        "W08",
+        "A07"
+      ],
+      "sha256": "1444e95eb78f325fb8e65260b02af30c961da0b460a3ece46df33998eb719421",
+      "screens": [],
+      "controls": [
+        "activity-open-studio",
+        "activity-return-map",
+        "activity-visit-space"
+      ],
+      "fields": [],
+      "catalogEntries": [
+        "git-fork · New branch pages",
+        "shield-check · Join request decided",
+        "shield-check · Moderation outcome"
+      ],
+      "api": [
+        "tree"
+      ],
+      "handlers": [
+        "hashchange"
+      ],
+      "resources": []
+    },
+    "dist/draft-checkpoints.js": {
+      "workflows": [
+        "W15",
+        "W20"
+      ],
+      "sha256": "aea525254d152f2734e55e098298e253ca36464a04387f38a8d0351ab480b825",
+      "screens": [],
+      "controls": [
+        "studio-discard-unsaved",
+        "studio-recovery-download"
+      ],
+      "fields": [
+        "recovery"
+      ],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [
+        "beforeunload"
+      ],
+      "resources": []
+    },
+    "dist/explore.js": {
+      "workflows": [
+        "W33",
+        "W34"
+      ],
+      "sha256": "266ed333053ad857af3bd1e35359863b58158b55e62b02f74e62ee362f13f060",
+      "screens": [
+        "explore"
+      ],
+      "controls": [
+        "explore-clear",
+        "explore-following",
+        "explore-interest",
+        "explore-message-writer",
+        "explore-mode",
+        "explore-remove",
+        "explore-tag",
+        "open-project",
+        "room"
+      ],
+      "fields": [],
+      "catalogEntries": [
+        "projects · Projects",
+        "writers · Writers"
+      ],
+      "api": [],
+      "handlers": [
+        "change",
+        "close",
+        "input",
+        "toggle"
+      ],
+      "resources": []
+    },
+    "dist/forum-governance.js": {
+      "workflows": [
+        "W26",
+        "W31",
+        "W32",
+        "A07"
+      ],
+      "sha256": "0154b20522e930d2dd298f0729c4508f10625262d4b22104fc32be5d036f6670",
+      "screens": [
+        "moderation"
+      ],
+      "controls": [
+        "forum-appeal",
+        "forum-appeal-review",
+        "forum-moderation-toggle",
+        "notices-read",
+        "report-decision"
+      ],
+      "fields": [
+        "message",
+        "note",
+        "reason",
+        "response",
+        "status",
+        "visibility"
+      ],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [
+        "beforetoggle",
+        "click",
+        "hashchange",
+        "toggle"
+      ],
+      "resources": []
+    },
+    "dist/forum-hub.js": {
+      "workflows": [
+        "W29",
+        "W30",
+        "W31"
+      ],
+      "sha256": "6e20974b0329fd7a5d63ab5ecbf98386f76ac98c7d13d6cbe2458e1f5c922d22",
+      "screens": [
+        "#forum",
+        "forum",
+        "reply"
+      ],
+      "controls": [
+        "forum-board-follow",
+        "forum-create",
+        "forum-moderation-toggle",
+        "forum-reply",
+        "forum-report",
+        "forum-reset",
+        "forum-save",
+        "forum-scope"
+      ],
+      "fields": [
+        "board",
+        "body",
+        "flair",
+        "title"
+      ],
+      "catalogEntries": [
+        "all · All discussions",
+        "followed · Following",
+        "saved · Saved"
+      ],
+      "api": [],
+      "handlers": [
+        "change",
+        "input"
+      ],
+      "resources": []
+    },
+    "dist/home-feed.js": {
+      "workflows": [
+        "W01",
+        "W03",
+        "W10",
+        "W34"
+      ],
+      "sha256": "df63e7a50c9e5e50e3877ac2a2235418dae70abeea7c76c293ea00f8873bcba3",
+      "screens": [
+        "home"
+      ],
+      "controls": [
+        "feedback-queue",
+        "home-desk",
+        "home-feed",
+        "home-forum",
+        "home-save-project",
+        "import-manuscript",
+        "new-project",
+        "open-feedback-page",
+        "open-project",
+        "resume-branch",
+        "room",
+        "saved-page"
+      ],
+      "fields": [],
+      "catalogEntries": [
+        "all · All projects",
+        "feedback · Needs feedback",
+        "following · Following",
+        "saved · Saved"
+      ],
+      "api": [],
+      "handlers": [],
+      "resources": []
+    },
+    "dist/icons.js": {
+      "workflows": [
+        "W05",
+        "W39"
+      ],
+      "sha256": "d5be617edb298b058b28e230a65de71953d496bd7f69815dba0a711863adadca",
+      "screens": [],
+      "controls": [
+        "contribute",
+        "search"
+      ],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [
+        "DOMContentLoaded",
+        "click",
+        "hashchange",
+        "keydown"
+      ],
+      "resources": []
+    },
+    "dist/index.html": {
+      "workflows": [
+        "W01",
+        "W39",
+        "A19",
+        "A20"
+      ],
+      "sha256": "70a950de453304c366b7675d33c920dcb9d0776d353919edd0dfd3022ba408d4",
+      "screens": [
+        "#editions",
+        "#explore",
+        "#forum",
+        "#guilds",
+        "#home",
+        "#inbox",
+        "#moderation",
+        "#project-settings",
+        "#read",
+        "#review",
+        "#rights",
+        "#tree",
+        "#view",
+        "#workshop"
+      ],
+      "controls": [
+        "contribute",
+        "notices-read",
+        "project-access",
+        "report-image",
+        "search"
+      ],
+      "fields": [
+        "description",
+        "viewport"
+      ],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": []
+    },
+    "dist/manuscript-exchange.js": {
+      "workflows": [
+        "W16",
+        "W17",
+        "W18",
+        "A14"
+      ],
+      "sha256": "f2debe3f14c1a6b9e7a09299910214b23608e1e42b28a56fe75976c283125c7b",
+      "screens": [
+        "home"
+      ],
+      "controls": [
+        "edition-docx",
+        "edition-epub",
+        "import-manuscript",
+        "studio-exchange-docx",
+        "studio-exchange-epub"
+      ],
+      "fields": [
+        "book",
+        "title"
+      ],
+      "catalogEntries": [],
+      "api": [
+        "api/manuscript/export/",
+        "api/manuscript/import/"
+      ],
+      "handlers": [],
+      "resources": []
+    },
+    "dist/manuscript.js": {
+      "workflows": [
+        "W16",
+        "A14"
+      ],
+      "sha256": "283d09389db17abd93eb38017e8801c0b8ced1da5d159413f3ea1275a47a2ca2",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": []
+    },
+    "dist/membership.js": {
+      "workflows": [
+        "W15",
+        "W35",
+        "W36",
+        "A17",
+        "A18"
+      ],
+      "sha256": "116ae925ab120e955e1dd46e5c0de27f5b3391b481e418cb4d743c96b0999b80",
+      "screens": [
+        "#shared"
+      ],
+      "controls": [
+        "download-local-workspace"
+      ],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [
+        "click"
+      ],
+      "resources": []
+    },
+    "dist/netyarn-ai.js": {
+      "workflows": [
+        "W21",
+        "W22",
+        "A11",
+        "A12"
+      ],
+      "sha256": "13774f138b776748b7c3752a6c62ac2080b20ad19fcd4bc9e4660df9a4f0f70d",
+      "screens": [],
+      "controls": [
+        "netyarn-ai-apply",
+        "netyarn-ai-art",
+        "netyarn-ai-ask-web",
+        "netyarn-ai-cover",
+        "netyarn-ai-note",
+        "netyarn-ai-note-result",
+        "netyarn-ai-pane",
+        "netyarn-ai-pdf",
+        "netyarn-ai-save-bible",
+        "netyarn-ai-search",
+        "netyarn-ai-speak",
+        "netyarn-ai-stop",
+        "netyarn-ai-voice",
+        "studio-ai-preview",
+        "studio-cancel-qwen",
+        "studio-check-qwen",
+        "studio-qwen",
+        "studio-tab"
+      ],
+      "fields": [
+        "netyarn-palette",
+        "pdf",
+        "sample",
+        "text",
+        "title"
+      ],
+      "catalogEntries": [
+        "art · Cover & spot-art concepts",
+        "beta · Beta reader",
+        "bible · Extract story bible",
+        "block · Generate a block",
+        "brainstorm · Brainstorm ideas",
+        "bullets · Break into bullets",
+        "continue · Continue writing",
+        "continuity · Continuity & fact check",
+        "dialogue · Polish dialogue",
+        "line · Line edit",
+        "links · Suggest links & tags",
+        "longer · Make longer",
+        "media · Audio & cover",
+        "metadata · Discovery metadata",
+        "outline · Build an outline",
+        "readability · Readability & repetition",
+        "repurpose · Repurpose this draft",
+        "research · Research",
+        "sensory · Expand a scene",
+        "shorter · Make shorter",
+        "show · Show, don’t tell",
+        "summary · Summaries & synopses",
+        "titles · Titles, subtitles & hooks",
+        "tone · Change tone",
+        "tools · Writing tools",
+        "translate · Translate a passage",
+        "vault · Ask the manuscript"
+      ],
+      "api": [
+        "api/research/pdf",
+        "api/research/web",
+        "api/shared/project/"
+      ],
+      "handlers": [
+        "change",
+        "close",
+        "error",
+        "keydown"
+      ],
+      "resources": []
+    },
+    "dist/personal-page.js": {
+      "workflows": [
+        "W02",
+        "W34",
+        "W35",
+        "A05"
+      ],
+      "sha256": "b340530827f4ea89d28d1440e36589a1e90d4ab37975a3d42d85949abac9162a",
+      "screens": [
+        "profile"
+      ],
+      "controls": [
+        "membership",
+        "profile",
+        "profile-gallery-add",
+        "profile-gallery-open",
+        "profile-gallery-remove",
+        "profile-photos"
+      ],
+      "fields": [
+        "about",
+        "alt",
+        "messages",
+        "name",
+        "now",
+        "remove-avatar",
+        "remove-cover",
+        "role",
+        "theme",
+        "visibility"
+      ],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": []
+    },
+    "dist/public-reading.js": {
+      "workflows": [
+        "W09",
+        "W10",
+        "W31",
+        "A08"
+      ],
+      "sha256": "bfcf83ca2f9842c8d68dcc8dddb3aef1b5ea143c52ba7d13ca984fdb4ce3fdd7",
+      "screens": [],
+      "controls": [],
+      "fields": [
+        "body",
+        "follow",
+        "page",
+        "version"
+      ],
+      "catalogEntries": [],
+      "api": [
+        "follow",
+        "public-story/"
+      ],
+      "handlers": [],
+      "resources": []
+    },
+    "dist/publishing-handoff.js": {
+      "workflows": [
+        "W16",
+        "W37",
+        "W38",
+        "A15"
+      ],
+      "sha256": "c78a1641cb362b9f9e04dcef9aa17ec5921066c4f7dace80675efb59f7b624f2",
+      "screens": [
+        "#rights"
+      ],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [
+        "api/narration",
+        "api/narration/status",
+        "retry",
+        "start",
+        "status"
+      ],
+      "handlers": [
+        "click",
+        "close"
+      ],
+      "resources": []
+    },
+    "dist/shared-bridges.js": {
+      "workflows": [
+        "W34",
+        "A05",
+        "A11"
+      ],
+      "sha256": "41ee354199a9b4b7965ead6975c921ff8bedbb2d7d9537e3c2a1fd8a76c4cbbe",
+      "screens": [],
+      "controls": [
+        "outreach"
+      ],
+      "fields": [
+        "action",
+        "brief",
+        "handle",
+        "id",
+        "kind",
+        "message",
+        "open",
+        "request",
+        "space",
+        "suggestions",
+        "target"
+      ],
+      "catalogEntries": [],
+      "api": [
+        "accept"
+      ],
+      "handlers": [
+        "change",
+        "click"
+      ],
+      "resources": []
+    },
+    "dist/shared-community.js": {
+      "workflows": [
+        "W25",
+        "W26",
+        "W27",
+        "W29",
+        "W30",
+        "W31",
+        "W32",
+        "A06"
+      ],
+      "sha256": "41e4b2c1fef055320639b700af46a920686b3d5b67b50eda23e98875aaa60d38",
+      "screens": [],
+      "controls": [
+        "community-",
+        "follow-author"
+      ],
+      "fields": [
+        "body",
+        "decision",
+        "description",
+        "end",
+        "handle",
+        "id",
+        "kind",
+        "parent",
+        "policy",
+        "post",
+        "reason",
+        "role",
+        "rules",
+        "tags",
+        "title"
+      ],
+      "catalogEntries": [],
+      "api": [
+        "community",
+        "community/",
+        "create",
+        "offer"
+      ],
+      "handlers": [
+        "change",
+        "input"
+      ],
+      "resources": []
+    },
+    "dist/shared-messaging.js": {
+      "workflows": [
+        "W40",
+        "A06",
+        "A07",
+        "A11"
+      ],
+      "sha256": "131bb6759a7ea44a0e5dde074183e25c0faddcad34eefdae457c9637b5a2bce6",
+      "screens": [
+        "inbox"
+      ],
+      "controls": [
+        "message"
+      ],
+      "fields": [
+        "body",
+        "to"
+      ],
+      "catalogEntries": [
+        "all · All",
+        "group · Groups",
+        "guild · Guilds",
+        "people · People",
+        "unread · Unread"
+      ],
+      "api": [
+        "chat-avatar"
+      ],
+      "handlers": [
+        "click",
+        "input",
+        "scroll",
+        "toggle",
+        "visibilitychange"
+      ],
+      "resources": []
+    },
+    "dist/shared-story-map.js": {
+      "workflows": [
+        "W05",
+        "W06",
+        "W07",
+        "W08",
+        "W09",
+        "W11",
+        "W14",
+        "W31",
+        "W40"
+      ],
+      "sha256": "66067567501ed4b2c482585458f5f9871d97972624e3b93887ca9c5ce8f0ea46",
+      "screens": [
+        "inbox",
+        "project"
+      ],
+      "controls": [
+        "branch-detail-jump",
+        "rate",
+        "report",
+        "shared-map-fullscreen",
+        "shared-map-panel",
+        "shared-map-reset",
+        "shared-map-search",
+        "shared-map-search-pick",
+        "shared-map-select"
+      ],
+      "fields": [
+        "reason",
+        "stars"
+      ],
+      "catalogEntries": [
+        "continue · Continue",
+        "read · Read",
+        "review · Review"
+      ],
+      "api": [],
+      "handlers": [
+        "change",
+        "input",
+        "keydown"
+      ],
+      "resources": []
+    },
+    "dist/shared-studio.js": {
+      "workflows": [
+        "W04",
+        "W11",
+        "W12",
+        "W13",
+        "W14",
+        "W15",
+        "W19",
+        "W20",
+        "W22",
+        "A13",
+        "A14"
+      ],
+      "sha256": "c3d556c6e728f8b75f94d073a9c74a0ed6d09a242daed5e726639a389018d1f9",
+      "screens": [
+        "draft",
+        "edit-draft",
+        "revise"
+      ],
+      "controls": [
+        "shared-studio-compare",
+        "shared-studio-remove-image",
+        "shared-studio-restore",
+        "shared-studio-snapshot",
+        "shared-studio-use-latest",
+        "studio-discard-unsaved",
+        "studio-recovery-download",
+        "studio-recovery-import",
+        "studio-reference-page"
+      ],
+      "fields": [
+        "label",
+        "shared-studio-"
+      ],
+      "catalogEntries": [],
+      "api": [
+        "project/"
+      ],
+      "handlers": [
+        "beforeunload",
+        "change",
+        "input"
+      ],
+      "resources": []
+    },
+    "dist/shared-workshop.js": {
+      "workflows": [
+        "W01",
+        "W02",
+        "W03",
+        "W04",
+        "W08",
+        "W14",
+        "W28",
+        "W31",
+        "W32",
+        "W33",
+        "W34",
+        "W37",
+        "W40",
+        "A01",
+        "A03",
+        "A04",
+        "A05",
+        "A06",
+        "A07",
+        "A08",
+        "A09",
+        "A10",
+        "A19"
+      ],
+      "sha256": "9db96133a0e9183657442f18bed762db2299f2f9c8fa810729d3d26363d6a104",
+      "screens": [
+        "#home",
+        "#moderation",
+        "#shared",
+        "#shared/community",
+        "#shared/community/forum",
+        "#shared/connections/",
+        "#shared/explore",
+        "#shared/home",
+        "#shared/profile",
+        "chat",
+        "community",
+        "connections",
+        "credit",
+        "edit-draft",
+        "edition",
+        "editions",
+        "email",
+        "explore",
+        "home",
+        "inbox",
+        "join",
+        "list",
+        "new",
+        "profile",
+        "project",
+        "read",
+        "report",
+        "tags"
+      ],
+      "controls": [
+        "appeal",
+        "appeal-decision",
+        "assemble-edition",
+        "chat",
+        "chat-avatar",
+        "critique",
+        "edition-permission",
+        "invitation",
+        "invite",
+        "login",
+        "logout",
+        "member",
+        "metatags",
+        "moderate",
+        "profile",
+        "profile-tags",
+        "project",
+        "register",
+        "remove-chat-avatar",
+        "report",
+        "review",
+        "settings",
+        "shared-studio-open",
+        "withdraw-invite"
+      ],
+      "fields": [
+        "action",
+        "audience",
+        "awaitApprovals",
+        "body",
+        "changeNote",
+        "credit",
+        "decision",
+        "edition",
+        "edition-after",
+        "edition-before",
+        "handle",
+        "kind",
+        "name",
+        "note",
+        "page",
+        "photo",
+        "previous",
+        "reason",
+        "role",
+        "seed",
+        "seedTitle",
+        "spaceId",
+        "summary",
+        "title"
+      ],
+      "catalogEntries": [
+        "access · Access",
+        "chat · Project chat",
+        "drafts · My drafts",
+        "editions · Editions",
+        "email · Email notifications",
+        "guild · Collective guild",
+        "outreach · Ask a group",
+        "pen · Pen name",
+        "review · Review queue",
+        "story · Story map",
+        "tags · Tags"
+      ],
+      "api": [
+        "accept",
+        "admin/",
+        "api/shared/",
+        "assemble-edition",
+        "auth-security",
+        "bridge-preferences",
+        "chat-avatar",
+        "connection",
+        "connections",
+        "dismiss-suggestion",
+        "edition-notifications",
+        "edition-notifications/read",
+        "edition-permission",
+        "edition/",
+        "email-preferences",
+        "follow-author",
+        "hide",
+        "invitation",
+        "invite",
+        "login",
+        "logout",
+        "message",
+        "outreach",
+        "profile",
+        "profile-tags",
+        "project",
+        "project/",
+        "projects",
+        "public-story/",
+        "publish-edition",
+        "rate",
+        "reader-feedback",
+        "reader-follow",
+        "register",
+        "remove-chat-avatar",
+        "report",
+        "request",
+        "review",
+        "session",
+        "site-admin-decision",
+        "site-report",
+        "unpublish-edition",
+        "withdraw-invite"
+      ],
+      "handlers": [
+        "change",
+        "click",
+        "edition-status",
+        "focus",
+        "input",
+        "submit",
+        "toggle"
+      ],
+      "resources": []
+    },
+    "dist/site-admin.js": {
+      "workflows": [
+        "W26",
+        "W31",
+        "A19",
+        "A20"
+      ],
+      "sha256": "800fdbea7113beef5d596927c82f4fb25c2706b328dabfb49150af764e53fb42",
+      "screens": [],
+      "controls": [
+        "admin-category",
+        "site-admin-decision",
+        "site-report"
+      ],
+      "fields": [
+        "critique",
+        "decision",
+        "kind",
+        "lastEvent",
+        "reason"
+      ],
+      "catalogEntries": [
+        "all · All requests",
+        "report · Moderation",
+        "support · Support"
+      ],
+      "api": [
+        "admin"
+      ],
+      "handlers": [
+        "change"
+      ],
+      "resources": []
+    },
+    "dist/site-info.js": {
+      "workflows": [
+        "W39",
+        "A19",
+        "A20"
+      ],
+      "sha256": "30c50c7d6b00f291040a6200617de2b5742da6bf805d7d415709df0db8c14bc1",
+      "screens": [
+        "#info/help/"
+      ],
+      "controls": [
+        "site-top"
+      ],
+      "fields": [
+        "email",
+        "message",
+        "topic",
+        "url"
+      ],
+      "catalogEntries": [],
+      "api": [
+        "api/shared/session",
+        "support"
+      ],
+      "handlers": [
+        "click",
+        "submit"
+      ],
+      "resources": []
+    },
+    "dist/space-moderation.js": {
+      "workflows": [
+        "W26",
+        "W31",
+        "W32"
+      ],
+      "sha256": "63557cd6026e7172c790cb979f5d96dddd71924a94f92f4fcbd317e15c69a7a0",
+      "screens": [],
+      "controls": [
+        "space-appeal",
+        "space-edit-rules",
+        "space-report",
+        "space-review-appeal",
+        "space-review-report"
+      ],
+      "fields": [
+        "choice",
+        "details",
+        "message",
+        "note",
+        "outcome",
+        "reason",
+        "response",
+        "rules"
+      ],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": []
+    },
+    "dist/spaces-recognition.js": {
+      "workflows": [
+        "W25",
+        "W27",
+        "W28",
+        "W35",
+        "W36",
+        "A17"
+      ],
+      "sha256": "7725ea5b7f86e7b552f59854516385791d4d7599322678c99f681499298cf5fc",
+      "screens": [
+        "guilds",
+        "home",
+        "profile"
+      ],
+      "controls": [
+        "edit-project-access",
+        "new-group",
+        "new-guild",
+        "open-space",
+        "project-access",
+        "space-archive",
+        "space-membership",
+        "space-project",
+        "thank-reviewer"
+      ],
+      "fields": [
+        "access-space",
+        "audience",
+        "description",
+        "name",
+        "note",
+        "purpose",
+        "reason",
+        "scope",
+        "space"
+      ],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": []
+    },
+    "dist/speech-worklet.js": {
+      "workflows": [
+        "W23",
+        "W24",
+        "A16"
+      ],
+      "sha256": "9767dbb90293c172f8407383efdeda8f020700fecefb4fb6eff2a4016e0f43a3",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [
+        "message"
+      ],
+      "resources": []
+    },
+    "dist/staging-pilot.js": {
+      "workflows": [
+        "W01",
+        "W02",
+        "W03",
+        "W04",
+        "W05",
+        "W14",
+        "W28",
+        "W33",
+        "A01",
+        "A03",
+        "A19"
+      ],
+      "sha256": "c00cb8757c114ccdbdb151ad763261202ad88e9fe8aacd75d2cc9959e4450718",
+      "screens": [
+        "access",
+        "admin",
+        "explore",
+        "join",
+        "new",
+        "profile",
+        "project",
+        "read"
+      ],
+      "controls": [
+        "logout",
+        "member",
+        "profile",
+        "settings"
+      ],
+      "fields": [
+        "handle",
+        "name",
+        "role"
+      ],
+      "catalogEntries": [],
+      "api": [
+        "auth-security",
+        "discover",
+        "profile",
+        "project/",
+        "projects"
+      ],
+      "handlers": [],
+      "resources": []
+    },
+    "dist/studio-editorial.js": {
+      "workflows": [
+        "W21",
+        "W22",
+        "A12"
+      ],
+      "sha256": "cc658a9bffbfb61ec8bcefa9cf39d8a184a886466237f08d56dc76bb35f8e86e",
+      "screens": [],
+      "controls": [
+        "editorial-accept",
+        "editorial-cancel",
+        "editorial-dismiss",
+        "editorial-restart",
+        "editorial-reveal",
+        "editorial-run"
+      ],
+      "fields": [
+        "ai"
+      ],
+      "catalogEntries": [],
+      "api": [
+        "api/shared/project/"
+      ],
+      "handlers": [],
+      "resources": []
+    },
+    "dist/studio-formatting.js": {
+      "workflows": [
+        "W16",
+        "W19",
+        "A13",
+        "A14"
+      ],
+      "sha256": "46d2f78c6a65e2f5dbc60a533017cf3b94f8c464bc8e7159a313ade6af09b9e1",
+      "screens": [],
+      "controls": [
+        "studio-compare",
+        "studio-cut-scrap",
+        "studio-export-html",
+        "studio-export-md",
+        "studio-export-pdf",
+        "studio-files",
+        "studio-format",
+        "studio-import",
+        "studio-outline-jump",
+        "studio-outline-move",
+        "studio-reinsert-scrap",
+        "studio-rich",
+        "studio-typewriter"
+      ],
+      "fields": [
+        "file",
+        "label",
+        "method",
+        "stage",
+        "url"
+      ],
+      "catalogEntries": [
+        "bold · Bold",
+        "bullets · Bulleted list",
+        "checklist · Checklist",
+        "code · Inline code",
+        "codeblock · Code block",
+        "divider · Section break",
+        "footnote · Footnote",
+        "h1 · Heading 1",
+        "h2 · Heading 2",
+        "h3 · Heading 3",
+        "h4 · Heading 4",
+        "highlight · Highlight",
+        "italic · Italic",
+        "link · Insert link",
+        "notes · Private notes",
+        "numbered · Numbered list",
+        "outline · Outline",
+        "pullquote · Pull quote",
+        "quote · Block quote",
+        "scraps · Scraps",
+        "stage · Draft stage",
+        "strike · Strikethrough",
+        "sub · Subscript",
+        "subtitle · Subtitle",
+        "sup · Superscript",
+        "table · Table",
+        "teaser · Teaser",
+        "title · Title",
+        "underline · Underline"
+      ],
+      "api": [],
+      "handlers": [
+        "change",
+        "drop",
+        "input",
+        "keydown",
+        "mousedown",
+        "paste"
+      ],
+      "resources": []
+    },
+    "dist/studio-lightbulb.js": {
+      "workflows": [
+        "A11",
+        "A13"
+      ],
+      "sha256": "c0f2c73dd6fe0d742608ce8a0420194af78e79226f5d68dc0446a80553698508",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [
+        "break · Take Five",
+        "warmup · Quick warm-up",
+        "words · Find a word"
+      ],
+      "api": [],
+      "handlers": [
+        "beforetoggle",
+        "change",
+        "click",
+        "focus",
+        "input",
+        "pointerdown",
+        "visibilitychange"
+      ],
+      "resources": []
+    },
+    "dist/studio-review.js": {
+      "workflows": [
+        "W08",
+        "W11",
+        "W12",
+        "W13",
+        "A13"
+      ],
+      "sha256": "3e99cc8598212aaf68741d1efdf56b9ca0adcecda8ec99e8f47eb3baae962321",
+      "screens": [],
+      "controls": [
+        "critique-original",
+        "critique-reanchor",
+        "studio-clear-decisions",
+        "studio-edit-decision",
+        "studio-find-tracked"
+      ],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": []
+    },
+    "dist/studio-speech.js": {
+      "workflows": [
+        "W23",
+        "W24",
+        "A16"
+      ],
+      "sha256": "e7bb0ed9af6d6863cc7f1107b7898d3e7e6b1d0a09c08a6f60f623a6ed5bc0e0",
+      "screens": [],
+      "controls": [
+        "speech-cancel",
+        "speech-insert-pending",
+        "speech-record",
+        "speech-toggle",
+        "speech-transcript-insert",
+        "speech-transcript-notes",
+        "speech-transcript-share",
+        "studio-close"
+      ],
+      "fields": [
+        "group"
+      ],
+      "catalogEntries": [
+        "transcripts · Transcripts"
+      ],
+      "api": [
+        "api/speech/status",
+        "api/speech/transcribe",
+        "community",
+        "community/"
+      ],
+      "handlers": [
+        "cancel",
+        "change",
+        "close",
+        "ended",
+        "input",
+        "message",
+        "mute",
+        "statechange",
+        "unmute"
+      ],
+      "resources": []
+    },
+    "dist/style.css": {
+      "workflows": [
+        "W01",
+        "W05",
+        "W16",
+        "W19",
+        "W39",
+        "A19",
+        "A20"
+      ],
+      "sha256": "09df85110b108d98e4853b966c354247b01c05f9b071563dcf64ca0c3751e9fa",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": []
+    },
+    "dist/visual-tree.js": {
+      "workflows": [
+        "W05",
+        "W06",
+        "W07",
+        "W39"
+      ],
+      "sha256": "d25ed5d5dc6e555ebcd79b6c21bd57c6b1f8542bb9730deaa33f5b6a9039a696",
+      "screens": [
+        "#tree",
+        "tree"
+      ],
+      "controls": [
+        "approve",
+        "branch-detail-jump",
+        "branch-jump",
+        "branch-search",
+        "contribute",
+        "feature",
+        "feedback",
+        "inbox-story-map",
+        "map-display",
+        "map-fullscreen",
+        "map-panel-mode",
+        "map-reset",
+        "map-select",
+        "report",
+        "revision",
+        "suggest-edits",
+        "toggle-open",
+        "vote",
+        "wide-demo"
+      ],
+      "fields": [],
+      "catalogEntries": [
+        "continue · Continue",
+        "read · Read",
+        "review · Review"
+      ],
+      "api": [],
+      "handlers": [
+        "DOMContentLoaded",
+        "change",
+        "keydown",
+        "pagehide",
+        "pointerdown",
+        "pointermove",
+        "resize",
+        "scroll",
+        "wheel"
+      ],
+      "resources": []
+    },
+    "dist/workflow-tools.js": {
+      "workflows": [
+        "W05",
+        "W06",
+        "W10",
+        "W11",
+        "W16",
+        "W20",
+        "A09"
+      ],
+      "sha256": "29a18921e9e11839b09ce28c22746a068851a12b4153837e4c6f9916afffb219",
+      "screens": [
+        "explore",
+        "home",
+        "read"
+      ],
+      "controls": [
+        "clear-directory",
+        "edit-branch-brief",
+        "edition",
+        "feedback-queue",
+        "follow-branch",
+        "map-select",
+        "open-feedback-page",
+        "open-project",
+        "passage-critique",
+        "request-feedback",
+        "resume-branch",
+        "room",
+        "search"
+      ],
+      "fields": [
+        "body",
+        "endpoint",
+        "facts",
+        "feedback-specialty",
+        "focus",
+        "goal",
+        "prompt",
+        "question",
+        "rules",
+        "title"
+      ],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [
+        "change",
+        "click",
+        "pointerdown",
+        "scroll",
+        "selectionchange",
+        "toggle"
+      ],
+      "resources": []
+    },
+    "dist/workshop-library.js": {
+      "workflows": [
+        "W01",
+        "W03",
+        "W04",
+        "W06",
+        "W17",
+        "W18"
+      ],
+      "sha256": "03a48b1f20baae5d802f496566d7a2cadd4bcaece327fc480908debcd1b7197c",
+      "screens": [
+        "workshop"
+      ],
+      "controls": [
+        "import-manuscript",
+        "library-filter",
+        "library-open",
+        "new-project"
+      ],
+      "fields": [],
+      "catalogEntries": [
+        "all · All projects",
+        "collaborating · Collaborating",
+        "mine · My projects",
+        "reviewing · Reviewing"
+      ],
+      "api": [],
+      "handlers": [],
+      "resources": []
+    },
+    "dist/workshop.js": {
+      "workflows": [
+        "W01",
+        "W03",
+        "W04",
+        "W09",
+        "W10",
+        "W11",
+        "W12",
+        "W13",
+        "W14",
+        "W16",
+        "W22",
+        "W28",
+        "W31",
+        "W36",
+        "W37",
+        "W38",
+        "W39",
+        "A09"
+      ],
+      "sha256": "8ce1254fe2198c4393f1eaa09e5efa4139b573a6bba2c6c882f99475ab6be267",
+      "screens": [
+        "#workshop"
+      ],
+      "controls": [
+        "approve",
+        "audio",
+        "clear-search",
+        "contribute",
+        "discuss",
+        "edit-submission",
+        "edition",
+        "feature",
+        "feedback",
+        "filter",
+        "follow-room",
+        "guild",
+        "membership",
+        "message",
+        "new-project",
+        "open-project",
+        "print",
+        "profile",
+        "queue-filter",
+        "rate",
+        "read",
+        "reference-notes",
+        "report",
+        "report-decision",
+        "report-filter",
+        "report-image",
+        "report-post",
+        "revision",
+        "room",
+        "save-draft",
+        "save-page",
+        "saved-page",
+        "search",
+        "select",
+        "settings",
+        "studio-edit",
+        "suggest-teaser",
+        "toggle-open",
+        "vote"
+      ],
+      "fields": [
+        "age",
+        "audience",
+        "bio",
+        "body",
+        "details",
+        "endpoint",
+        "focus",
+        "format",
+        "genre",
+        "image",
+        "messages",
+        "name",
+        "narration",
+        "note",
+        "pitch",
+        "query",
+        "reason",
+        "role",
+        "seed",
+        "seedTitle",
+        "selection",
+        "source",
+        "start",
+        "status",
+        "summary",
+        "t",
+        "teaser",
+        "theme",
+        "title",
+        "to",
+        "visibility"
+      ],
+      "catalogEntries": [],
+      "api": [
+        "home"
+      ],
+      "handlers": [
+        "change",
+        "click",
+        "hashchange"
+      ],
+      "resources": []
+    },
+    "dist/writing-studio.js": {
+      "workflows": [
+        "W11",
+        "W12",
+        "W13",
+        "W15",
+        "W16",
+        "W19",
+        "W20",
+        "W21",
+        "W22",
+        "A11",
+        "A13"
+      ],
+      "sha256": "45f6bbab87c7cb6960419e9719eb6fe8cab7c2481289309b2d8fa40e2c4f060d",
+      "screens": [],
+      "controls": [
+        "shared-studio-conflict",
+        "studio-apply-check",
+        "studio-close",
+        "studio-compare",
+        "studio-edit",
+        "studio-find",
+        "studio-focus",
+        "studio-preferences",
+        "studio-preview-switch",
+        "studio-recovery-download",
+        "studio-recovery-import",
+        "studio-reference-page",
+        "studio-restore",
+        "studio-reveal-check",
+        "studio-rich",
+        "studio-run-checks",
+        "studio-save",
+        "studio-scene-break",
+        "studio-snapshot",
+        "studio-submit",
+        "studio-tab"
+      ],
+      "fields": [
+        "creativeHints",
+        "focus",
+        "font",
+        "goal",
+        "label",
+        "model",
+        "narration",
+        "operation",
+        "query",
+        "size",
+        "spacing",
+        "teaser",
+        "tone",
+        "width"
+      ],
+      "catalogEntries": [
+        "assistant · NetyarnAI",
+        "checks · Editing checks",
+        "context · Story context",
+        "feedback · Critique",
+        "versions · Versions"
+      ],
+      "api": [
+        "api/qwen"
+      ],
+      "handlers": [
+        "close",
+        "input",
+        "keydown"
+      ],
+      "resources": []
+    },
+    "manuscript_exchange.py": {
+      "workflows": [
+        "W16",
+        "W17",
+        "W18",
+        "A14",
+        "A15",
+        "A21"
+      ],
+      "sha256": "e660ec410fbb6574f92a43cebf49c8a8b28a9c025a5546540ec5378b9530390f",
+      "screens": [],
+      "controls": [],
+      "fields": [
+        "Georgia",
+        "val"
+      ],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": []
+    },
+    "narration-local.cjs": {
+      "workflows": [
+        "W38",
+        "A15",
+        "A21"
+      ],
+      "sha256": "90b343474467f018ea9248b05c73a69cfd3d27f38cbf6a2ba170193826610cdd",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [
+        "/api/narration",
+        "/api/narration/status",
+        "api/narration",
+        "api/narration/status",
+        "download",
+        "retry"
+      ],
+      "handlers": [],
+      "resources": []
+    },
+    "serve-local.cjs": {
+      "workflows": [
+        "W02",
+        "W07",
+        "W15",
+        "W16",
+        "W17",
+        "W18",
+        "W21",
+        "W23",
+        "W24",
+        "W38",
+        "A11",
+        "A12",
+        "A14",
+        "A15",
+        "A16",
+        "A21"
+      ],
+      "sha256": "56f3392145a61f8538ff830d376f58191653a0c364e8b6038a3ac59ece7ce63a",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [
+        "/",
+        "/api/narration",
+        "/api/qwen/status",
+        "api/chat",
+        "api/manuscript/",
+        "api/narration",
+        "api/narration/",
+        "api/qwen/chat",
+        "api/qwen/status",
+        "api/research/",
+        "api/research/pdf",
+        "api/research/web",
+        "api/shared/",
+        "api/speech/",
+        "api/tags"
+      ],
+      "handlers": [],
+      "resources": []
+    },
+    "shared-api.cjs": {
+      "workflows": [
+        "W02",
+        "W04",
+        "W09",
+        "W11",
+        "W14",
+        "W15",
+        "W20",
+        "W26",
+        "W28",
+        "W31",
+        "W32",
+        "W33",
+        "W34",
+        "W37",
+        "W40",
+        "A01",
+        "A03",
+        "A04",
+        "A05",
+        "A06",
+        "A07",
+        "A08",
+        "A09",
+        "A10",
+        "A11",
+        "A19",
+        "A20"
+      ],
+      "sha256": "6e4f683c0ba2fc17bc76c623b2cd8a88fbc82cf0198e17f3b51597ddb134dca2",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [
+        "api/shared/",
+        "appeal",
+        "appeal-decision",
+        "assemble-edition",
+        "auth-security",
+        "bridge-preferences",
+        "chat",
+        "chat-avatar",
+        "chat-inbox",
+        "chat-read",
+        "chat-send",
+        "chat-unread",
+        "checkpoint",
+        "community",
+        "connections",
+        "critique",
+        "discover",
+        "dismiss",
+        "dismiss-suggestion",
+        "draft",
+        "edition-notifications",
+        "edition-notifications/read",
+        "edition-permission",
+        "email-invite",
+        "email-preferences",
+        "follow-author",
+        "hide",
+        "home",
+        "invitation",
+        "invite",
+        "logout",
+        "member",
+        "messages",
+        "messages/read",
+        "metatags",
+        "moderate",
+        "outreach",
+        "profile",
+        "profile-tags",
+        "projects",
+        "publish-edition",
+        "rate",
+        "register",
+        "report",
+        "request-edition-approval",
+        "request-edition-approvals",
+        "restore",
+        "restore-draft",
+        "review",
+        "session",
+        "settings",
+        "submit",
+        "unpublish-edition",
+        "withdraw-invite"
+      ],
+      "handlers": [],
+      "resources": [
+        "accounts",
+        "author_follows",
+        "critiques",
+        "decisions",
+        "draft_checkpoints",
+        "drafts",
+        "edition_approval_requests",
+        "edition_ready_notices",
+        "edition_waiting_pages",
+        "invitations",
+        "members",
+        "messages",
+        "pages",
+        "private_account_names",
+        "project_follows",
+        "projects",
+        "public_reader_feedback",
+        "publication_permissions",
+        "reports",
+        "sessions",
+        "shared_edition_publications",
+        "shared_editions",
+        "shared_metatags",
+        "shared_outreach_sends",
+        "shared_page_ratings"
+      ]
+    },
+    "shared-bridges.cjs": {
+      "workflows": [
+        "W34",
+        "A05",
+        "A07",
+        "A11"
+      ],
+      "sha256": "d33d9846aa782cb116bd767a7aea9220cde16ec3932e7720100b364f2eb03154",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [
+        "accept",
+        "cancel",
+        "remove",
+        "request"
+      ],
+      "handlers": [],
+      "resources": [
+        "bridge_dismissals",
+        "bridge_preferences",
+        "connection_notices",
+        "shared_connections"
+      ]
+    },
+    "shared-community.cjs": {
+      "workflows": [
+        "W25",
+        "W26",
+        "W27",
+        "W28",
+        "W29",
+        "W30",
+        "W31",
+        "W32",
+        "A06",
+        "A07"
+      ],
+      "sha256": "f90dc2ce14916c5a4e720ad37be6e874f20d7250d1c26d979d67775f43d406c7",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [
+        "appeal",
+        "archive",
+        "chat",
+        "community",
+        "invite",
+        "join",
+        "metatags",
+        "moderate",
+        "offer",
+        "post",
+        "report",
+        "rules",
+        "vote"
+      ],
+      "handlers": [],
+      "resources": [
+        "community_chat",
+        "community_members",
+        "community_offers",
+        "community_posts",
+        "community_reports",
+        "community_spaces",
+        "community_votes"
+      ]
+    },
+    "shared-draft-fields.cjs": {
+      "workflows": [
+        "W15",
+        "W16",
+        "W20",
+        "W22",
+        "A13"
+      ],
+      "sha256": "89635db377811d79b3ae7cd77a278686bef062501ab99c3a1bc39cca22f1c0db",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": []
+    },
+    "shared-messaging.cjs": {
+      "workflows": [
+        "W40",
+        "A06",
+        "A07"
+      ],
+      "sha256": "3b40a3817084d120213f72612355eec0dc1cb9c19b73ffa60836643d39b5f87a",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": [
+        "chat_avatars",
+        "chat_message_replies",
+        "chat_read_positions",
+        "chat_room_members",
+        "chat_room_messages",
+        "chat_rooms",
+        "chat_send_receipts"
+      ]
+    },
+    "speech-local.cjs": {
+      "workflows": [
+        "W23",
+        "W24",
+        "A16",
+        "A21"
+      ],
+      "sha256": "8df4a793b0f22d87e5e7b86932f2e393104064b0ac10f8da231e1b38348faeca",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [
+        "/api/speech/status",
+        "api/speech/status",
+        "api/speech/transcribe"
+      ],
+      "handlers": [],
+      "resources": []
+    },
+    "wrangler.jsonc": {
+      "workflows": [
+        "W01",
+        "W39",
+        "A19",
+        "A21"
+      ],
+      "sha256": "e2b967ba06b08c32875001a0a6d902a9a3a8aa73ff5b8f6bdc815a189cae1e61",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": []
+    },
+    "wrangler.production.jsonc": {
+      "workflows": [
+        "A19",
+        "A21"
+      ],
+      "sha256": "827d76878abf6bfed37b33f9b7588b94231bf3b91ce27bb20d505a4983ad26d7",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": []
+    },
+    "wrangler.staging.jsonc": {
+      "workflows": [
+        "A19",
+        "A21"
+      ],
+      "sha256": "619957cb7f23b42af02d764a79c8d0fd63bfb6f7c4a1f19c3b2ef2a871e9a89c",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": []
+    }
+  }
+}
