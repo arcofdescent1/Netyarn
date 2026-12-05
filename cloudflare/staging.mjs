@@ -1,5 +1,6 @@
 import {hostedProjectStudio} from './shared-studio.mjs';
 import {runHostedStudioAi} from './studio-ai.mjs';
+import {discoveryRequest,projectDiscoveryMetadata} from './discovery.mjs';
 import {claimSiteAdminEnrollment,isSiteAdmin,siteAdminInbox,submitSiteReport} from './site-admin.mjs';
 const encoder=new TextEncoder();
 const minute=60000;
@@ -208,7 +209,7 @@ async function projectPages(db,id,user='',staff=false){
   ...(hide_image?{image:'',alt:''}:{}),
   hidden:0,rating:{average:Math.round((rating_average||0)*10)/10,count:rating_count,mine:rating_mine||0}}));
 }
-async function publicRead(db,id,selected){
+async function publicRead(db,id,selected,user){
  const project=await publicProject(db,id);
  if(!project)throw fault(404,'This public story is unavailable.');
  const pages=await projectPages(db,id), root=pages.find(page=>!page.parent);
@@ -217,7 +218,8 @@ async function publicRead(db,id,selected){
  const byId=new Map(pages.map(item=>[item.id,item])),path=[];
  for(let cursor=page;cursor;cursor=byId.get(cursor.parent))path.unshift({id:cursor.id,title:cursor.title});
  return {project:{id:project.id,title:project.title,kind:project.kind,summary:project.summary},
-  page,path,children:pages.filter(item=>item.parent===page.id),feedback:[],following:false,unavailable:Boolean(selected&&selected!==page.id)};
+  page,path,children:pages.filter(item=>item.parent===page.id),feedback:[],
+  following:Boolean(user&&await db.get('SELECT 1 FROM project_follows WHERE account=? AND project=?',user.id,id)),unavailable:Boolean(selected&&selected!==page.id)};
 }
 async function projectDetail(db,id,user){
  const {project,role,member}=await projectAccess(db,id,user);
@@ -287,6 +289,20 @@ async function stageRequest(request,env,deliver){
  const user=prior?await db.get(`SELECT a.* FROM sessions s JOIN accounts a ON a.id=s.account
   WHERE s.proof=? AND s.expires>?`,prior,Date.now()):null;
  const ip=request.headers.get('CF-Connecting-IP')||'local';
+ if(operation.startsWith('discovery/')){
+  const unverified=productionMode(env)&&user&&!user.email_verified;
+  if(unverified){
+   const publicRead=!post&&/^(catalog|facets|author\/|media\/)/.test(operation.slice('discovery/'.length));
+   if(!publicRead)throw fault(403,'Confirm your email to open your Workshop or change discovery settings.');
+  }
+  const member=unverified?null:user;
+  const result=await discoveryRequest(db,{method:request.method,path:operation.slice('discovery/'.length),
+   query:new URL(request.url).searchParams,user:member,input:post?await boundedJson(request):undefined,pages:'site_visible_pages',
+   access:id=>projectAccess(db,id,member),limit:()=>rate(db,'discovery:'+member.id,180),
+   atomic:steps=>db.batch(steps.map(([sql,...values])=>db.stmt(sql,...values)))});
+  if(result.media)return new Response(result.media.bytes,{headers:{'Content-Type':result.media.type,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+  return json(result);
+ }
  if(operation==='support'&&post){
   const data=await boundedJson(request);
   const topic=choose(data.topic,['account','privacy','safety','copyright','accessibility','feedback'],'support topic');
@@ -383,7 +399,7 @@ async function stageRequest(request,env,deliver){
    accepted:invite.accepted===user?.id,emailHint:invite.email.replace(/^(.).*(@.*)$/,'$1•••$2')});
  }
  const read=/^public-story\/([a-f0-9-]{36})(?:\/([a-f0-9-]{36}))?$/.exec(operation);
- if(read&&!post)return json(await publicRead(db,read[1],read[2]));
+ if(read&&!post)return json(await publicRead(db,read[1],read[2],user));
  if(operation==='discover'&&!post){
   const projects=await db.all(`SELECT p.id,p.title,p.kind,p.summary,a.name authorName,a.handle FROM projects p
    JOIN accounts a ON a.id=p.owner WHERE p.audience='Public'
@@ -438,13 +454,15 @@ async function stageRequest(request,env,deliver){
   await rate(db,'new-project:'+user.id,15);
   if(data.start!==undefined)choose(data.start,['blank','seed'],'starting point');
   const id=uid(),now=Date.now(),draftId=data.start==='blank'?uid():null;
+  const metadata=projectDiscoveryMetadata(data);
   await db.batch([
    db.stmt('INSERT INTO projects VALUES (?,?,?,?,?,?,?)',id,user.id,field(data.title,180,'title'),
     draftId?'Branching story':choose(data.kind,['Branching story','Draft workshop','Picture book'],'format'),choose(data.audience,audiences,'audience'),
     field(data.summary??'',2000,'summary',true),now),
    draftId?db.stmt("INSERT INTO drafts(id,project,owner,title,body,version,updated) VALUES (?,?,?,'','',1,?)",draftId,id,user.id,now):
     db.stmt('INSERT INTO pages(id,project,author,parent,title,body,created) VALUES (?,?,?,NULL,?,?,?)',
-     uid(),id,user.id,field(data.seedTitle,180,'seed title'),field(data.seed,60000,'seed'),now)
+     uid(),id,user.id,field(data.seedTitle,180,'seed title'),field(data.seed,60000,'seed'),now),
+   db.stmt('INSERT INTO discovery_projects(project,metadata) VALUES (?,?)',id,JSON.stringify(metadata))
   ]);
   return json({id,draftId},201);
  }

@@ -29,6 +29,7 @@ for(const environment of ['staging','production'])test(environment+' registratio
     }};`},
    {type:'ESModule',path:'cloudflare/staging.mjs',contents:workerSource},
    {type:'ESModule',path:'cloudflare/site-admin.mjs',contents:await readFile(new URL('./cloudflare/site-admin.mjs',import.meta.url),'utf8')},
+   {type:'ESModule',path:'cloudflare/discovery.mjs',contents:await readFile(new URL('./cloudflare/discovery.mjs',import.meta.url),'utf8')},
    {type:'ESModule',path:'cloudflare/shared-studio.mjs',contents:await readFile(new URL('./cloudflare/shared-studio.mjs',import.meta.url),'utf8')},
    {type:'ESModule',path:'cloudflare/studio-ai.mjs',contents:await readFile(new URL('./cloudflare/studio-ai.mjs',import.meta.url),'utf8')},
    {type:'CommonJS',path:'shared-draft-fields.cjs',contents:await readFile(new URL('./shared-draft-fields.cjs',import.meta.url),'utf8')}
@@ -39,7 +40,7 @@ for(const environment of ['staging','production'])test(environment+' registratio
  }));
  t.after(()=>mf.dispose());
  const db=await mf.getD1Database('DB');
- for(const file of ['0001_staging.sql','0002_shared_studio.sql','0003_continuity_checkpoints.sql','0004_support_requests.sql','0005_support_alerts.sql','0006_terms_acceptances.sql','0007_site_admin.sql','0008_admin_enrollments.sql']){
+ for(const file of ['0001_staging.sql','0002_shared_studio.sql','0003_continuity_checkpoints.sql','0004_support_requests.sql','0005_support_alerts.sql','0006_terms_acceptances.sql','0007_site_admin.sql','0008_admin_enrollments.sql','0009_discovery.sql','0010_discovery_resume.sql']){
   const migration=await readFile(new URL('./cloudflare/migrations/'+file,import.meta.url),'utf8');
   await db.batch(migration.trim().split(';').map(sql=>sql.trim()).filter(Boolean).map(sql=>db.prepare(sql)));
  }
@@ -121,6 +122,24 @@ for(const environment of ['staging','production'])test(environment+' registratio
  const {id}=await owner('projects',seed,201);
  await visitor('project/'+id,undefined,401);
  assert.deepEqual((await visitor('discover')).projects,[]);
+ const discovery='discovery/';
+ await owner(discovery+'profile',{bio:'A mystery writer.',genre:'Mystery',role:'Writer',theme:'Journal',listed:true});
+ assert.equal((await visitor(discovery+'catalog?mode=writers&q=mystery')).items[0].handle,'owner');
+ await owner(discovery+'project/'+id,{genre:'Mystery',tags:'Coastal gothic, Locked room',warnings:'Peril',feedback:true});
+ const cover=discovery+'media/project/'+id+'/cover';
+ await owner(cover,{alt:'A lighthouse at night',image:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ioAAAAASUVORK5CYII='});
+ await visitor(cover,undefined,404);
+ const opening=(await owner('project/'+id)).project.pages[0].id;
+ const position={selected:opening,zoom:1.5,scroll:{x:22,y:65},fullscreen:true,open:[opening],groups:[]};
+ await owner(discovery+'resume',{project:id,position});
+ const resume=(await owner(discovery+'library')).resume;
+ assert.equal(resume.project,id);
+ assert.deepEqual(resume.position,{...position,title:seed.seedTitle});
+ await visitor(discovery+'resume',{project:id,position},401);
+ assert.deepEqual((await visitor(discovery+'catalog?q=locked')).items,[]);
+ assert.equal((await owner(discovery+'library')).projects[0].role,'owner');
+ const imported=await owner(discovery+'import',{title:'Imported novel',body:'# Chapter One\n\nAn old house.'});
+ assert.equal(await db.prepare('SELECT body FROM drafts WHERE id=? AND project=?').bind(imported.draft,imported.project).first('body'),'# Chapter One\n\nAn old house.');
  await owner('project/'+id+'/email-invite',{email:'reader@example.test',role:'reviewer'});
  const token=(await latest('reader@example.test')).match(/join\/([a-f0-9]{64})/)[1];
  assert.equal((await visitor('email-join/'+token)).title,null);
@@ -217,6 +236,20 @@ for(const environment of ['staging','production'])test(environment+' registratio
  const published=(await relogin(route)).project.pages.find(page=>page.id===submitted.page);
  assert.equal(published.body,'Original body');
  await owner(route+'/settings',{audience:'Public'});
+ const visible=await visitor(discovery+'catalog?q=locked&genre=mystery&scope=feedback');
+ assert.equal(visible.items[0].id,id);
+ assert.equal(visible.items[0].coverAlt,'A lighthouse at night');
+ assert.equal((await visitor(discovery+'catalog?warnings=peril')).total,0);
+ assert.ok((await visitor(discovery+'facets')).facets.genre.some(entry=>entry.value==='mystery'));
+ const coverResponse=await mf.dispatchFetch(base+'/api/shared/'+cover);
+ assert.equal(coverResponse.headers.get('Content-Type'),'image/png');
+ assert.equal(new Uint8Array(await coverResponse.arrayBuffer())[0],137);
+ await relogin(discovery+'follow-project',{id,active:true});
+ await relogin(discovery+'save-project',{id,active:true});
+ await relogin(discovery+'follow-author',{id:signup.account.id,active:true});
+ assert.equal((await relogin(discovery+'catalog?following=1&scope=saved')).items[0].id,id);
+ assert.equal((await relogin(discovery+'author/owner')).writer.followed,1);
+ assert.equal((await visitor(discovery+'author/owner')).works[0].id,id);
  const report=await owner(route+'/site-report',{page:submitted.page,kind:'page',reason:'Please review the published continuation.'},201);
  const reportPath='admin/report/'+report.reference;
  assert.equal((await admin(reportPath)).item.body,'Original body');

@@ -1,6 +1,6 @@
 'use strict';
 
-let sharedMapContext=null, sharedMapStudioReturn=null, sharedMapFocus=false;
+let sharedMapContext=null, sharedMapStudioReturn=null, sharedMapFocus=false, sharedPendingResume=null;
 function sharedMapModel(project,key){
  const published=project.pages.filter(page=>page.status==='published'&&!page.hidden).map(page=>({
   ...page,p:page.parent,t:page.title,a:page.authorName+(page.authorHandle?' · @'+page.authorHandle:''),rating:page.rating||{average:0,count:0,mine:0}
@@ -84,16 +84,33 @@ function sharedMapMarkup(context){
 function sharedVisualStory(project){
  const key='shared:'+sharedAccount.id+':'+project.id;
  const context=sharedMapModel(project,key);
+ if(context&&sharedPendingResume?.account===sharedAccount.id&&sharedPendingResume.project===project.id){
+  const position=sharedPendingResume.position;
+  if(context.pages.has(position.selected))mapStates.set(key,{...position,open:new Set(position.open),groups:new Map(position.groups),center:false});
+  sharedPendingResume=null;
+ }
  sharedMapContext=context;
  return context?sharedMapMarkup(context):sharedStory(project);
 }
-function captureSharedMap(){
+let sharedMapSync=Promise.resolve();
+function captureSharedMap(sync=false){
  const viewport=$('[data-shared-map]');
  if(!viewport||!sharedMapContext||viewport.dataset.project!==sharedMapContext.key)return;
  const m=mapState(sharedMapContext.key);
  saveMapPosition(viewport);
  m.overview=Boolean($('.map-overview')?.open);
  m.panelScroll=$('.map-detail-body')?.scrollTop||0;
+ if(!sharedAccount)return;
+ const project=sharedMapContext.project.id;
+ try{localStorage.setItem('netyarn-last-shared-map:'+sharedAccount.id,JSON.stringify({
+  id:project,page:sharedMapContext.pages.get(m.selected)?.title||'',updated:Date.now()
+ }));}catch{}
+ if(sync&&m.selected){
+  const {selected,zoom,scroll,fullscreen}=m;
+  const account=sharedAccount.id;
+  const position={selected,zoom,scroll,fullscreen,open:[...m.open].filter(id=>typeof id==='string'),groups:[...m.groups]};
+  sharedMapSync=sharedMapSync.then(()=>sharedAccount?.id===account&&discoveryApi('resume',{project,position})).catch(()=>{});
+ }
 }
 function mountSharedStoryMap(){
  const viewport=$('[data-shared-map]');
@@ -104,7 +121,7 @@ function mountSharedStoryMap(){
  mountMapOverview(m.overview===true,selectSharedMapPage);
  const panel=$('.map-detail-body');
  if(panel)panel.scrollTop=m.panelScroll||0;
- saveMapPosition(viewport);
+ captureSharedMap();
  if(sharedMapFocus){
   sharedMapFocus=false;
   $('.map-panel-tabs [aria-pressed="true"]')?.focus({preventScroll:true});
@@ -163,7 +180,7 @@ function sharedMapBeforeRoute(){
  if(sharedMapStudioReturn?.href!==location.hash)sharedMapStudioReturn=null;
  const viewport=$('[data-shared-map]');
  if(!viewport||!sharedMapContext)return;
- captureSharedMap();
+ captureSharedMap(true);
  const [section,id,tab]=sharedArgs();
  if(section==='inbox')sharedInboxReturn={account:sharedAccount?.id,href:sharedPath(sharedMapContext.project.id)};
  if(section==='project'&&id===sharedMapContext.project.id&&['draft','edit-draft','revise'].includes(tab)){

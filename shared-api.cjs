@@ -21,6 +21,7 @@ const fault=(status,message)=>Object.assign(new Error(message),{status});
 const editionReminderDelay=24*60*60*1000;
 const {createSharedBridges}=require('./shared-bridges.cjs');
 const {createSharedMessaging}=require('./shared-messaging.cjs');
+const {discoveryRequest,projectDiscoveryMetadata}=require('./cloudflare/discovery.mjs');
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const uuid=()=>randomUUID();
 function field(value,label,max,optional=false){
@@ -90,6 +91,13 @@ function createSharedApi({filename,origin,requestBytes,sendJson,deliver=async()=
    db.exec("ALTER TABLE "+table+" ADD COLUMN metadata TEXT NOT NULL DEFAULT '{}'");
   }
  }
+ for(const migration of ['0009_discovery.sql','0010_discovery_resume.sql']){
+  const sql=fs.readFileSync(path.join(__dirname,'cloudflare','migrations',migration),'utf8');
+  db.exec(sql);
+ }
+ db.exec(`CREATE VIEW IF NOT EXISTS discovery_visible_pages AS
+  WITH RECURSIVE blocked(id) AS (SELECT id FROM pages WHERE hidden=1 UNION SELECT p.id FROM pages p JOIN blocked ON p.parent=blocked.id)
+  SELECT p.* FROM pages p WHERE p.id NOT IN (SELECT id FROM blocked);`);
  const get=(sql,...values)=>db.prepare(sql).get(...values);
  const all=(sql,...values)=>db.prepare(sql).all(...values);
  const run=(sql,...values)=>db.prepare(sql).run(...values);
@@ -685,6 +693,20 @@ function createSharedApi({filename,origin,requestBytes,sendJson,deliver=async()=
  async function handle(request,response,route){
   if(request.method==='POST'&&(request.headers.origin!==origin||request.headers['sec-fetch-site']==='cross-site'))throw fault(403,'Open Netyarn from its local address.');
   const operation=route.slice('/api/shared/'.length);
+  if(operation.startsWith('discovery/')){
+   if(!['GET','POST'].includes(request.method))throw fault(405,'Method unavailable.');
+   const user=account(request);
+   const result=await discoveryRequest({get,all,run},{method:request.method,path:operation.slice('discovery/'.length),
+    query:new URL(request.url,origin).searchParams,user,input:request.method==='POST'?await body(request):undefined,pages:'discovery_visible_pages',localSpaces:true,
+    access:async id=>accessFor(id,user),limit:()=>throttle('discovery:'+user.id,180),
+    atomic:steps=>transaction(()=>steps.map(([sql,...values])=>run(sql,...values)))});
+   if(result.media){
+    response.writeHead(200,{'Content-Type':result.media.type,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
+    response.end(result.media.bytes);
+    return;
+   }
+   return sendJson(response,200,result);
+  }
   if(operation==='session'&&request.method==='GET'){
    const user=account(request);
    return sendJson(response,200,{account:user?publicAccount(user):null});
@@ -907,6 +929,7 @@ function createSharedApi({filename,origin,requestBytes,sendJson,deliver=async()=
     if(blank)run("INSERT INTO drafts(id,project,owner,title,body,version,updated) VALUES (?,?,?,'','',1,?)",draftId,id,user.id,Date.now());
     else run("INSERT INTO pages(id,project,author,title,body,status,created) VALUES (?,?,?,?,?,'published',?)",uuid(),id,user.id,seedTitle,seed,Date.now());
     replaceMetatags('project',id,data);
+    run('INSERT INTO discovery_projects(project,metadata) VALUES (?,?)',id,JSON.stringify(projectDiscoveryMetadata(data)));
    });
    return sendJson(response,201,blank?{id,draftId}:{id});
   }

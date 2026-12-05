@@ -69,7 +69,7 @@ function siteInfoRoute(){
 }
 function siteInfoLink(id,icon,current){
  const label=siteInfoPages[id]?.title||({explore:'Explore stories',workshop:'Workshop'})[id];
- const href=siteInfoPages[id]?'#info/'+id:id==='explore'?'#shared/explore':sharedStaging||sharedAccount?'#shared':'#workshop';
+ const href=siteInfoPages[id]?'#info/'+id:id==='explore'?'#shared/explore':sharedServiceMissing?'#workshop':'#shared/workshop';
  return '<a href="'+href+'"'+(current===id?' aria-current="page"':'')+'>'+iconLabel(icon,esc(label))+'</a>';
 }
 function renderSiteFooter(){
@@ -78,7 +78,7 @@ function renderSiteFooter(){
  if(footer.dataset.context===context)return;
  footer.dataset.context=context;
  footer.innerHTML='<div class="site-footer-inner"><div class="site-footer-brand"><a class="brand" href="'+
-  (sharedStaging?(sharedAccount?'#shared':'#shared/explore'):'#home')+'"><img class="brand-mark" src="netyarn-mark.svg" alt="" width="24" height="24">Netyarn</a></div>'+
+  (sharedStaging?'#shared/home':'#home')+'"><img class="brand-mark" src="netyarn-mark.svg" alt="" width="24" height="24">Netyarn</a></div>'+
   siteInfoGroups.map(([name,links],index)=>'<nav aria-labelledby="footer-group-'+index+'"><h2 id="footer-group-'+index+'">'+esc(name)+'</h2><ul>'+
    links.map(([id,icon])=>'<li>'+siteInfoLink(id,icon,current)+'</li>').join('')+'</ul></nav>').join('')+
   '<div class="site-footer-base"><small>© '+new Date().getFullYear()+' Netyarn</small><button type="button" data-action="site-top">'+iconLabel('chevron-up','Back to top')+'</button></div></div>';

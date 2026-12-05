@@ -36,7 +36,7 @@
       "W31": "Partial",
       "W32": "Partial",
       "W33": "Partial",
-      "W34": "Missing",
+      "W34": "Available",
       "W35": "Missing",
       "W36": "Missing",
       "W37": "Missing",
@@ -99,7 +99,7 @@
       "W31": "Partial",
       "W32": "Partial",
       "W33": "Partial",
-      "W34": "Missing",
+      "W34": "Available",
       "W35": "Missing",
       "W36": "Missing",
       "W37": "Missing",
@@ -178,6 +178,28 @@
         "auth_challenges",
         "auth_recovery_codes"
       ]
+    },
+    "cloudflare/discovery.mjs": {
+      "workflows": [
+        "W01",
+        "W03",
+        "W04",
+        "W10",
+        "W33",
+        "W34",
+        "A05",
+        "A08"
+      ],
+      "sha256": "84e294b357bb5b80ebbad273552d57290e40b9129b6bc7d798757e0d7a922bd4",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [
+        "api/shared/discovery/media/"
+      ],
+      "handlers": [],
+      "resources": []
     },
     "cloudflare/migrations/0001_staging.sql": {
       "workflows": [
@@ -331,6 +353,49 @@
         "site_admin_enrollments"
       ]
     },
+    "cloudflare/migrations/0009_discovery.sql": {
+      "workflows": [
+        "W01",
+        "W03",
+        "W04",
+        "W10",
+        "W33",
+        "W34",
+        "A05",
+        "A08"
+      ],
+      "sha256": "0519ff55a4cf2bef30e9f3afb1504588fe23de2125e1038fa3901428d167f2f8",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": [
+        "author_follows",
+        "discovery_media",
+        "discovery_profiles",
+        "discovery_projects",
+        "discovery_shelf",
+        "project_follows"
+      ]
+    },
+    "cloudflare/migrations/0010_discovery_resume.sql": {
+      "workflows": [
+        "W03",
+        "W06"
+      ],
+      "sha256": "c205df783ece8ef21337b53f6265d4fc89fbc55a134ba122ea0d6c2ebf7fadca",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": [
+        "discovery_map_resume"
+      ]
+    },
     "cloudflare/production.mjs": {
       "workflows": [
         "A19",
@@ -417,7 +482,7 @@
         "A20",
         "A21"
       ],
-      "sha256": "a7ade6b76df26859ec1f1bfce2bc72004181308b12d22e5d759179246598efc8",
+      "sha256": "3a69bb5e4bed5de93eb22e6e6570f83fec8d22946f137e5de9c93c6f401d5206",
       "screens": [],
       "controls": [],
       "fields": [],
@@ -1056,7 +1121,7 @@
         "A19",
         "A20"
       ],
-      "sha256": "70a950de453304c366b7675d33c920dcb9d0776d353919edd0dfd3022ba408d4",
+      "sha256": "e0cdc7924b9f861df975d980a7ea124f79760fa437cb3e694d27958e3033b66d",
       "screens": [
         "#editions",
         "#explore",
@@ -1277,7 +1342,7 @@
         "W31",
         "A08"
       ],
-      "sha256": "bfcf83ca2f9842c8d68dcc8dddb3aef1b5ea143c52ba7d13ca984fdb4ce3fdd7",
+      "sha256": "1646c0ff439262bec0d3a47d4da66f817c1f6bdae667ee920cab66175bfbb402",
       "screens": [],
       "controls": [],
       "fields": [
@@ -1402,6 +1467,95 @@
       ],
       "resources": []
     },
+    "dist/shared-discovery.js": {
+      "workflows": [
+        "W01",
+        "W02",
+        "W03",
+        "W04",
+        "W06",
+        "W09",
+        "W10",
+        "W33",
+        "W34",
+        "W39",
+        "A05",
+        "A08",
+        "A19"
+      ],
+      "sha256": "079bf1b43804e9cc9dfdf8dd2ad6e6f7963914f9db1b3a243d89ba0f20587964",
+      "screens": [
+        "author",
+        "explore",
+        "home",
+        "import",
+        "me",
+        "project"
+      ],
+      "controls": [
+        "discovery-import",
+        "discovery-media",
+        "discovery-profile",
+        "discovery-project",
+        "discovery-search",
+        "invitation",
+        "shared-discovery-clear",
+        "shared-discovery-page",
+        "shared-discovery-remove-image",
+        "shared-discovery-toggle"
+      ],
+      "fields": [
+        "alt",
+        "feedback",
+        "listed",
+        "manuscript",
+        "photo",
+        "query",
+        "theme",
+        "title"
+      ],
+      "catalogEntries": [
+        "age · Reading age",
+        "all · All projects",
+        "avatar · Avatar",
+        "banner · Cover",
+        "bio · Bio",
+        "fandom · Fandom",
+        "feedback · Needs feedback",
+        "following · Following",
+        "format · Format",
+        "gallery-1 · Gallery photo 1",
+        "gallery-2 · Gallery photo 2",
+        "gallery-3 · Gallery photo 3",
+        "genre · Genre",
+        "genre · Genres",
+        "interest · Interests",
+        "projects · Projects",
+        "role · Roles",
+        "saved · Saved",
+        "source · Source",
+        "specialty · Specialties",
+        "tags · Trope or tag",
+        "warnings · Exclude content note",
+        "writers · Writers"
+      ],
+      "api": [
+        "discovery-import",
+        "discovery-media",
+        "discovery-profile",
+        "discovery-project",
+        "discovery-search",
+        "discovery/",
+        "home",
+        "projects",
+        "save-project"
+      ],
+      "handlers": [
+        "change",
+        "click"
+      ],
+      "resources": []
+    },
     "dist/shared-messaging.js": {
       "workflows": [
         "W40",
@@ -1451,7 +1605,7 @@
         "W31",
         "W40"
       ],
-      "sha256": "66067567501ed4b2c482585458f5f9871d97972624e3b93887ca9c5ce8f0ea46",
+      "sha256": "a0bed7b9309b897f35db3114a5a8d1627116cf91651fddfc46c4d5d88f00efff",
       "screens": [
         "inbox",
         "project"
@@ -1556,16 +1710,14 @@
         "A10",
         "A19"
       ],
-      "sha256": "9db96133a0e9183657442f18bed762db2299f2f9c8fa810729d3d26363d6a104",
+      "sha256": "eb58b18cea26bd40026a4d936b51c98c728d32e8b291f22a5cb9644b7c244fe2",
       "screens": [
-        "#home",
         "#moderation",
         "#shared",
         "#shared/community",
         "#shared/community/forum",
         "#shared/connections/",
-        "#shared/explore",
-        "#shared/home",
+        "#shared/me",
         "#shared/profile",
         "chat",
         "community",
@@ -1641,16 +1793,21 @@
       ],
       "catalogEntries": [
         "access · Access",
+        "age · Reading age",
         "chat · Project chat",
+        "discovery · Discovery & cover",
         "drafts · My drafts",
         "editions · Editions",
         "email · Email notifications",
+        "fandom · Fandom",
         "guild · Collective guild",
         "outreach · Ask a group",
         "pen · Pen name",
         "review · Review queue",
+        "source · Source",
         "story · Story map",
-        "tags · Tags"
+        "tags · Tags",
+        "warnings · Content notes"
       ],
       "api": [
         "accept",
@@ -1748,7 +1905,7 @@
         "A19",
         "A20"
       ],
-      "sha256": "30c50c7d6b00f291040a6200617de2b5742da6bf805d7d415709df0db8c14bc1",
+      "sha256": "7ae5074d1a0379fbdc4419a8f4855cda9f0723f668513f6d555f62497bf0f0e2",
       "screens": [
         "#info/help/"
       ],
@@ -1875,8 +2032,10 @@
         "A03",
         "A19"
       ],
-      "sha256": "c00cb8757c114ccdbdb151ad763261202ad88e9fe8aacd75d2cc9959e4450718",
+      "sha256": "6f528cfdc1524ea70518d1a5d032a56587c7fbf60fed2e15aa71d1d0ce3087fe",
       "screens": [
+        "#shared/home",
+        "#shared/me",
         "access",
         "admin",
         "explore",
@@ -2109,7 +2268,7 @@
         "A19",
         "A20"
       ],
-      "sha256": "09df85110b108d98e4853b966c354247b01c05f9b071563dcf64ca0c3751e9fa",
+      "sha256": "422bce13201c529b54234a95ea8dbf08e94f86c9a1c6e68fdb80790ba419f751",
       "screens": [],
       "controls": [],
       "fields": [],
@@ -2555,7 +2714,7 @@
         "A19",
         "A20"
       ],
-      "sha256": "6e4f683c0ba2fc17bc76c623b2cd8a88fbc82cf0198e17f3b51597ddb134dca2",
+      "sha256": "8ab2e3c0676cbcd4fc95346b10018b1151831bd3664f7c4286c783f310b844d6",
       "screens": [],
       "controls": [],
       "fields": [],
@@ -2622,6 +2781,7 @@
         "author_follows",
         "critiques",
         "decisions",
+        "discovery_visible_pages",
         "draft_checkpoints",
         "drafts",
         "edition_approval_requests",

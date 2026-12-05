@@ -12,6 +12,14 @@ Baseline for the shared release introducing signup checkbox alignment (commit `9
 
 The standalone messaging design mockup is reference material for W40, A06 and A07. Its Inbox and story-map tabs, avatars, conversation filters and search, unread counts, reply quotes, AI draft review, composer states, quick panel, and return actions are also represented by the in-app messaging modules in the generated inventory. The standalone fixture does not supply messages or an authorization backend to any deployed site.
 
+## Phase 1 deployment evidence
+
+The shared app now renders Home, Explore, Workshop, writer profiles and the footer from the same UI in local shared mode, staging and production. Discovery uses account-scoped D1 records for covers, profiles, project tags, follows, saved projects and the last Story Map position. The browser also keeps a local position for immediate refresh and return. Guests can search the public catalog and read public branches. The Workshop library shows projects by role and imports Markdown or plain text into a private draft.
+
+Run `node --test --test-concurrency=1 shared-api.test.cjs staging-worker.test.mjs collaboration-browser.test.cjs` for isolated databases and browser regression coverage. Run `node collaboration-browser.test.cjs --hosted-discovery` against staging with disposable accounts and `node qa/parity-hosted.cjs` for read-only hosting checks. The staging browser test checks a private project's exclusion from search, a public project's discovery, a profile and follow after reload, and the same selected page, zoom, pan and full-screen state after a refresh and in a second browser session.
+
+The phase 0 rows still track their whole workflows. For example, the global navigation row includes physical-phone and assistive-technology checks, the Story Map return row includes the full Inbox, and the Workshop import row links to the separate native manuscript format work.
+
 ## Original workflow inventory
 
 | ID | Workflow and UI | API and durable outcome | Acceptance, including failure | Reference | Stage / prod |
@@ -49,7 +57,7 @@ The standalone messaging design mockup is reference material for W40, A06 and A0
 | W31 | Report a page, image, critique, post or message | Keep report, subject and reporter private to the proper moderation scope | Send each supported report and confirm it reaches the correct queue. Quarantined content is inaccessible and unrelated user sees no report | Local | Partial / partial |
 | W32 | Appeal an outcome, notify member, restore content | Persist appeal and independent reviewer, outcome and linked notice | Reporter/author opens exact decision, submits appeal; original moderator cannot review where separation applies. Restore content without dropping history | Local | Partial / partial |
 | W33 | Explore by genre, trope, tag, fandom, rating and format | Index approved public metadata and apply combined filters and visibility | Find a late synthetic result using multiple filters. Excluded content and private titles never leak, even after access changes | Browser | Partial / partial |
-| W34 | Discover writer, profile, follow and find Following results | Store profile tags, stable account links and follow relation | Follow and unfollow from profile and Explore, reload filters, use duplicate pen names without mixing accounts | Browser | Missing / missing |
+| W34 | Discover writer, profile, follow and find Following results | Store profile tags, stable account links and follow relation | Follow and unfollow from profile and Explore, reload filters, use duplicate pen names without mixing accounts | Browser | Available / available |
 | W35 | Compare Free and Supporter and choose badge visibility | Read plan/entitlement and opt-in badge; mock toggles stay demo-only | Compare plans, change entitlement in sandbox or staff fixture and toggle badge. Failed entitlement update leaves correct plan displayed | Simulated | Missing / missing |
 | W36 | Give reviewer thanks, buy or gift Gold and award a contribution | Atomic ledger and recipient award history; demo wallet separate from payment data | Give thanks, buy sandbox Gold, transfer, retry same event and reject insufficient balance. Votes and moderation rank stay unaffected | Simulated | Missing / missing |
 | W37 | Preflight credited edition and contributor permissions | Freeze selected path, page revisions, illustrator credits, bylines and approvals | Missing credit prevents edition export. Contributors preview and approve exact revisions, consent remains private and can be revoked | Local | Missing / missing |

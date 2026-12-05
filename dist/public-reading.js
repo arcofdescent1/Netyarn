@@ -71,14 +71,15 @@ function publicReadingView(data,action){
   '<a href="'+href(step.id)+'">'+esc(step.title)+'</a>').join(lucideIcon('chevron-right'));
  return '<div class="shared-workspace public-reader"><div class="public-reader-top">'+
   sharedAction('#shared/explore','Explore','chevron-left','public-reader-back')+
-  (sample||sharedStaging?'':'<div class="actions">'+sharedAction(href(page.id,'follow'),following?'Following':'Follow story','bookmark')+
-  sharedAction(href(page.id,'feedback'),'Leave feedback','message-square')+(sharedAccount?'<details class="public-email-share"><summary>'+iconLabel('send','Share by email')+'</summary>'+emailInviteForm({project:project.id,page:page.id})+'</details>':'')+'</div>')+'</div>'+
+  (sample?'':'<div class="actions">'+sharedAction(href(page.id,'follow'),following?'Following':'Follow story','bookmark')+
+  (!sharedStaging?sharedAction(href(page.id,'feedback'),'Leave feedback','message-square'):'')+
+  (!sharedStaging&&sharedAccount?'<details class="public-email-share"><summary>'+iconLabel('send','Share by email')+'</summary>'+emailInviteForm({project:project.id,page:page.id})+'</details>':'')+'</div>')+'</div>'+
   '<header class="public-reader-cover"><p>'+esc(project.kind)+'</p><h1>'+esc(project.title)+'</h1>'+
   (project.summary?'<p>'+esc(project.summary)+'</p>':'')+'</header>'+
   (unavailable?'<p class="note">That page is unavailable. You’re back at the beginning of the story.</p>':'')+
   '<nav class="public-reader-path" aria-label="Story path">'+crumbs+'</nav>'+
-  (!sample&&!unavailable&&!sharedStaging?readerAction(project,page,action,following):'')+
-  '<article class="panel public-reader-page"><h2>'+esc(page.title)+'</h2><p class="muted">By '+sharedIdentity(page.authorName,page.authorHandle)+'</p>'+
+  (!sample&&!unavailable&&(!sharedStaging||action==='follow')?readerAction(project,page,action,following):'')+
+  '<article class="panel public-reader-page"><h2>'+esc(page.title)+'</h2><p class="muted">By '+(sample?sharedIdentity(page.authorName,page.authorHandle):discoveryWriterLink(page.authorName,page.authorHandle))+'</p>'+
   sharedManuscript(page,'public-story')+(!sample&&!unavailable?hostedSiteReport(project,page):'')+'</article>'+
   '<section class="panel public-reader-branches"><h2>'+(children.length?'Where next?':"You’re at the end of this branch.")+'</h2>'+
   (children.length?children.map(child=>'<a class="public-branch-link" href="'+href(child.id)+'">'+lucideIcon('git-fork')+

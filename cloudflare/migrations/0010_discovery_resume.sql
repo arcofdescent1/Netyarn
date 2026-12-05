@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS discovery_map_resume(
+ account TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+ project TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+ position TEXT NOT NULL,
+ updated INTEGER NOT NULL
+);

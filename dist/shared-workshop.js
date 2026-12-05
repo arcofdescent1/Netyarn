@@ -28,19 +28,19 @@ function sharedHeader(){
  if(sharedStaging){stagingHeader();return;}
  updateInboxEnvelope();
  const active=!!sharedAccount&&isSharedLocation();
- const guest=!sharedAccount&&['explore','read','join'].includes(sharedArgs()[0]);
+ const guest=!sharedAccount&&['home','explore','read','join','author','workshop'].includes(sharedArgs()[0]);
  const mode=active?'member':guest?'guest':'demo';
  if(sharedNavigation.dataset.shared===mode)return;
  sharedNavigation.dataset.shared=mode;
  inboxEnvelope.hidden=guest;
  sharedNavigation.innerHTML=active?
-  '<a href="#shared/home">'+iconLabel('house','Home')+'</a><a href="#shared">'+iconLabel('git-fork','Workshop')+'</a><a href="#shared/explore">'+iconLabel('compass','Explore')+'</a><a href="#shared/community">'+iconLabel('shield-user','Guilds &amp; groups')+'</a>'+
+  sharedCoreNavigation()+'<a href="#shared/community">'+iconLabel('shield-user','Guilds &amp; groups')+'</a>'+
   '<a href="#shared/community/forum">'+iconLabel('message-square','Forum')+'</a>':guest?
-  '<a href="#home">'+iconLabel('house','Home')+'</a><a href="#shared/explore" aria-current="page">'+iconLabel('compass','Explore')+'</a>':originalSharedNavigation;
+  sharedCoreNavigation():originalSharedNavigation;
  if(mode==='demo')sharedNavigation.querySelectorAll('a').forEach(decorateRouteIcon);
  for(const node of sharedHeaderNodes)if(node)node.hidden=active||guest;
  sharedProfileShortcut.hidden=!active;
- if(active){sharedProfileShortcut.innerHTML=messengerAvatar(sharedAccount);delete sharedProfileShortcut.dataset.avatar;}
+ if(active){sharedProfileShortcut.innerHTML=messengerAvatar(sharedAccount);sharedProfileShortcut.href='#shared/me';delete sharedProfileShortcut.dataset.avatar;}
  sharedBell.hidden=!active;
  if(!active&&sharedBellPanel.matches(':popover-open'))sharedBellPanel.hidePopover();
  if(!sharedAccount&&sharedQuickInbox.matches(':popover-open'))sharedQuickInbox.hidePopover();
@@ -184,12 +184,14 @@ function sharedCreate(communities,hosted=false){
  '<fieldset data-project-seed hidden disabled>'+list('Format','kind',['Branching story','Draft workshop','Picture book'])+
  area('Summary','summary','',false)+'<label>Seed title<input name="seedTitle" required maxlength="180"></label>'+
  '<label>Seed text<textarea name="seed" required maxlength="60000"></textarea></label></fieldset>'+
- (hosted?'':'<details><summary>Discovery tags</summary>'+sharedTagFields('project',[])+'</details>')+sharedButton('Start writing','plus')+
+ '<details><summary>Discovery tags</summary>'+sharedTagFields('project',[])+
+ discoveryFormFields([['fandom','Fandom'],['age','Reading age'],['source','Source'],['warnings','Content notes']],{})+'</details>'+sharedButton('Start writing','plus')+
  ' '+sharedAction('#shared','Back to Workshop','chevron-left')+'</form></section>');
 }
 function sharedProjectNav(project,section){
  const links=[['story','Story map','git-fork'],['drafts','My drafts','pencil']];
  if(project.staff&&!project.archived)links.push(['review','Review queue','clipboard-list']);
+ if(project.role==='owner')links.push(['discovery','Discovery & cover','image']);
  if(project.member)links.push(['editions','Editions','book-copy']);
  if(project.member)links.push(['chat','Project chat','message-square']);
  if(project.canOutreach)links.push(['outreach','Ask a group','send']);
@@ -634,7 +636,10 @@ render=function(){
   renderSiteInfo();
   return;
  }
- if(sharedStaging&&!isSharedLocation())history.replaceState(null,'',sharedAccount?'#shared':'#shared/explore');
+ if(sharedStaging&&!isSharedLocation()){
+  const route=location.hash.slice(1);
+  history.replaceState(null,'','#shared/'+(['home','explore','workshop'].includes(route)?route:'home'));
+ }
  if(sharedAccount&&!isSharedLocation()&&routeFromHash()==='inbox')history.replaceState(null,'','#shared/inbox');
  if(!sharedServiceMissing&&location.hash==='#explore')history.replaceState(null,'','#shared/explore');
  if(typeof sharedMapBeforeRoute==='function')sharedMapBeforeRoute();
@@ -669,7 +674,7 @@ render=function(){
  if(!$('#shared-entry')){
   $('.account-tools').insertAdjacentHTML('beforeend','<a class="button shared-entry" id="shared-entry" href="#shared">'+iconLabel('user','Sign in')+'</a>');
  }
- $('#shared-entry').hidden=Boolean(sharedAccount)||!['read','explore','join'].includes(sharedArgs()[0]);
+ $('#shared-entry').hidden=Boolean(sharedAccount)||!['home','read','explore','join','author','workshop'].includes(sharedArgs()[0]);
  if(!$('#shared-entry').hidden)$('#shared-entry').innerHTML=iconLabel('user','Sign in');
  const demoMap=$('#map-viewport:not([data-shared-map])');
  if(demoMap){
@@ -684,6 +689,13 @@ render=function(){
  $('#hero').hidden=true;$('#workspace').hidden=true;$('#breadcrumbs').hidden=true;
  const current=++sharedRenderId, view=$('#view');
  const [section,id,tab,item,revision]=sharedArgs();
+ if(!sharedServiceMissing&&(['home','explore','author','me','workshop','import'].includes(section)||
+  (!section&&sharedAccount)||(section==='project'&&tab==='discovery'))){
+  markSharedCoreNavigation();
+  if(!sharedStaging){void refreshSharedBell();void refreshInboxBadge();}
+  void renderDiscoverySurface(view,current,section,id,tab);
+  return;
+ }
  if(sharedStaging){void renderStaging(view,current,section,id,tab,item,revision);return;}
  if(section==='read'){void openPublicStory(view,current,id,tab,item);return;}
  if(section==='join'){void openEmailInvitation(view,current,id);return;}
@@ -743,6 +755,7 @@ render=function(){
 async function sharedSubmit(form,submitter){
  const operation=form.dataset.sharedForm, values=Object.fromEntries(new FormData(form));
  if(!updatePasswordConfirmation(form)){form.reportValidity();return;}
+ if(operation.startsWith('discovery-'))return submitDiscovery(form,operation,values);
  if(operation==='site-admin-decision'){
   await sharedRequest('admin/'+form.dataset.category+'/'+form.dataset.caseId,values);
   render();notify('Decision recorded.');return;
@@ -756,8 +769,8 @@ async function sharedSubmit(form,submitter){
  if(operation==='reader-follow'||operation==='reader-feedback'){
   const id=form.dataset.project;
   const follow=operation==='reader-follow';
-  await sharedRequest('public-story/'+id+(follow?'/follow':'/feedback'),follow?{follow:values.follow==='true'}:
-   {page:values.page,version:Number(values.version),body:values.body});
+  if(follow)await discoveryApi('follow-project',{id,active:values.follow==='true'});
+  else await sharedRequest('public-story/'+id+'/feedback',{page:values.page,version:Number(values.version),body:values.body});
   location.hash=publicStoryHref(id,values.page);
   notify(follow?(values.follow==='true'?'Story followed.':'Story unfollowed.'):'Feedback posted.');return;
  }

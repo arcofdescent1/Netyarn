@@ -1,4 +1,8 @@
 {
+  "dist/shared-discovery.js": "W01,W02,W03,W04,W06,W09,W10,W33,W34,W39,A05,A08,A19",
+  "cloudflare/discovery.mjs": "W01,W03,W04,W10,W33,W34,A05,A08",
+  "cloudflare/migrations/0010_discovery_resume.sql": "W03,W06",
+  "cloudflare/migrations/0009_discovery.sql": "W01,W03,W04,W10,W33,W34,A05,A08",
   "dist/account-auth.js": "W02,A01,A02",
   "dist/account-mail.js": "A03,A04",
   "dist/account-menu.js": "W02,W35,W39,A01",

@@ -13,10 +13,15 @@ async function testSite(environment,origin){
   assert.equal(response.status,status,environment+' '+path);
   return response;
  }
- const [health,session,catalog]=await Promise.all([
+ const [health,session,catalog,projects,writers,facets,home]=await Promise.all([
   get('/api/'+environment+'/health').then(response=>response.json()),
   get('/api/shared/session').then(response=>response.json()),
   get('/api/shared/discover').then(response=>response.json()),
+  get('/api/shared/discovery/catalog').then(response=>response.json()),
+  get('/api/shared/discovery/catalog?mode=writers').then(response=>response.json()),
+  get('/api/shared/discovery/facets').then(response=>response.json()),
+  get('/').then(response=>response.text()),
+  get('/api/shared/discovery/library',401),
   get('/api/shared/admin',401),
   get('/api/shared/projects',401)
  ]);
@@ -28,6 +33,10 @@ async function testSite(environment,origin){
  assert.equal(session.studioAi,true);
  assert.notEqual(session.siteAdmin,true);
  assert.ok(Array.isArray(catalog.projects));
+ assert.ok(Array.isArray(projects.items)&&Number.isSafeInteger(projects.total));
+ assert.ok(Array.isArray(writers.items)&&Number.isSafeInteger(writers.total));
+ assert.ok(facets.facets&&typeof facets.facets==='object');
+ assert.match(home,/shared-discovery\.js/);
  console.log(environment+': database and email configuration, AI binding, public discovery, and guest access gates verified.');
 }
 

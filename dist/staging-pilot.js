@@ -1,15 +1,18 @@
 'use strict';
 
 function stagingHeader(){
- sharedNavigation.innerHTML=(sharedAccount?sharedAction('#shared','Workshop','git-fork',''):'')+
-  sharedAction('#shared/explore','Explore','compass','')+
+ sharedNavigation.innerHTML=sharedCoreNavigation()+
   (sharedAccount&&sharedSiteAdmin?sharedAction('#shared/admin','Admin inbox','shield-check',''):'');
  for(const node of sharedHeaderNodes)if(node)node.hidden=true;
  inboxEnvelope.hidden=true;
  sharedBell.hidden=true;
  sharedProfileShortcut.hidden=!sharedAccount;
  if(sharedAccount)sharedProfileShortcut.innerHTML=messengerAvatar(sharedAccount);
- $('.brand').href=sharedAccount?'#shared':'#shared/explore';
+ sharedProfileShortcut.href='#shared/me';
+ sharedProfileShortcut.title='My profile';
+ sharedProfileShortcut.setAttribute('aria-label','My profile');
+ $('.brand').href='#shared/home';
+ markSharedCoreNavigation();
 }
 function stagingShell(title,body){
  return sharedShell(title,sharedProduction?'':'Accounts and invitations pilot',
@@ -39,6 +42,7 @@ function stagingProject(project,section){
   sharedAction(sharedPath(project.id),'Story map','git-fork')+(project.member?sharedAction(sharedPath(project.id,'drafts'),'My drafts','pencil'):'')+
   (project.staff?sharedAction(sharedPath(project.id,'review'),'Review queue','clipboard-list'):'')+
   (project.role==='owner'?sharedAction(sharedPath(project.id,'access'),'Access & invitations','mail'):'')+
+  (project.role==='owner'?sharedAction(sharedPath(project.id,'discovery'),'Discovery & cover','image'):'')+
   (project.audience==='Public'?sharedAction(publicStoryHref(project.id),'Guest reader','external-link'):'')+'</div>'+
   content);
 }
@@ -50,7 +54,7 @@ function stagingExplore(data){
 }
 async function renderStaging(view,current,section,id,tab,item,revision){
  let project=null;
- if(section==='read'){await openPublicStory(view,current,id,tab);return;}
+ if(section==='read'){await openPublicStory(view,current,id,tab,item);return;}
  if(section==='join'){await openEmailInvitation(view,current,id);return;}
  if(!sharedAccount&&section!=='explore'){
   view.innerHTML=stagingShell(sharedProduction?'Join Netyarn':'Netyarn staging',sharedAuthenticationForm()+sharedAction('#shared/explore','Explore stories','compass'));

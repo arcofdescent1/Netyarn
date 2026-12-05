@@ -12,7 +12,9 @@ const {totp}=require('./account-security.cjs');
 const liveAi=process.argv.includes('--live-ai');
 const hostedAi=process.argv.includes('--hosted-ai');
 const hostedEditorial=process.argv.includes('--hosted-editorial');
-const hostedStudio=hostedAi||hostedEditorial||process.argv.includes('--hosted-studio');
+const hostedDiscovery=process.argv.includes('--hosted-discovery');
+const productionDiscovery=process.argv.includes('--production-discovery');
+const hostedStudio=hostedDiscovery||hostedAi||hostedEditorial||process.argv.includes('--hosted-studio');
 const hostedFooter=process.argv.includes('--hosted-footer');
 const hostedAdmin=process.argv.includes('--hosted-admin');
 const hostedSignupLayout=process.argv.includes('--hosted-signup-layout');
@@ -108,6 +110,7 @@ async function main(){
    const chunks=[];for await(const chunk of req)chunks.push(chunk);return Buffer.concat(chunks);
   }});
   if(hostedStudio||hostedFooter||hostedAdmin||hostedSignupLayout)origin='https://netyarn-staging.dseppi.workers.dev';
+  if(productionDiscovery)origin='https://www.netyarn.com';
   const chromeArgs=['--headless','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+temp];
   browser=spawn(process.env.NETYARN_QA_CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe',
    [...chromeArgs,'about:blank'],{windowsHide:true,stdio:['ignore','ignore','pipe']});
@@ -202,6 +205,24 @@ async function main(){
    return {evaluate,open,click,form,register,text,waitFor,reload,viewport};
   }
 
+  if(productionDiscovery){
+   const guest=await client();
+   await guest.open('#shared/home');
+   await guest.waitFor('.home-project-art img');
+   await guest.click('#main-navigation a[href="#shared/explore"]');
+   await guest.form('discovery-search',{query:'no-match-'+randomUUID()});
+   await guest.text('No projects match this view.');
+   await guest.click('[data-action=shared-discovery-mode][data-id=writers]');
+   await guest.text('No writers match this view.');
+   await guest.click('#main-navigation a[href="#shared/workshop"]');
+   await guest.text('Your project library');
+   await guest.viewport(375,740);
+   await guest.click('#site-footer a[href="#info/privacy"]');
+   await guest.text('Privacy notice');
+   assert.ok(await guest.evaluate('document.documentElement.scrollWidth <= innerWidth'));
+   console.log('Production guest navigation, Home artwork, Explore search modes, Workshop sign-in gate, and mobile Privacy notice verified.');
+   return;
+  }
   if(hostedSignupLayout){
    const guest=await client();
    await guest.open('#shared');
@@ -367,6 +388,58 @@ async function main(){
    await owner.click('[data-action=shared-map-panel][data-id=review]');
    await owner.form('review',{decision:'published',note:''});
    await until(()=>owner.evaluate('document.querySelectorAll(".visual-node").length===2'),'hosted branch published');
+   if(hostedDiscovery){
+    const guest=await client();
+    const route=mapRoute.split('/').slice(0,3).join('/');
+    const id=route.split('/').at(-1);
+    const child=await owner.evaluate('[...document.querySelectorAll(".map-page")].find(page=>page.textContent==="The second page").dataset.id');
+    await owner.click('[data-action=shared-map-select][data-id="'+child+'"]');
+    await owner.evaluate(`(()=>{applyMapZoom(2);const map=document.querySelector('[data-shared-map]');map.scrollLeft=22;map.scrollTop=65;})()`);
+    const savedMap=await position();
+    await owner.open('#shared/workshop');
+    await owner.text('Resume story map');
+    await owner.reload();
+    await owner.click('a[href="'+mapRoute+'"]');
+    await owner.waitFor('[data-shared-map]');
+    assert.deepEqual(await position(),savedMap);
+    await second.viewport(450,680);
+    await second.open('#shared/workshop');
+    await second.waitFor('[data-discovery-resume]');
+    assert.equal(await second.evaluate('JSON.parse(document.querySelector("[data-discovery-resume]").dataset.discoveryResume).position.selected'),savedMap.page);
+    await second.click('[data-discovery-resume]');
+    await second.waitFor('[data-shared-map]');
+    assert.deepEqual(await second.evaluate(`(()=>{const map=document.querySelector('[data-shared-map]');
+     return {page:map.dataset.selected,x:map.scrollLeft,y:map.scrollTop,zoom:document.querySelector('#map-stage').dataset.zoom,
+      full:document.body.classList.contains('map-fullscreen')};})()`),savedMap);
+    await owner.open(route+'/discovery');
+    await owner.form('discovery-project',{genre:'Mystery',tags:'Lighthouse '+fixture.owner,feedback:true});
+    await guest.open('#shared/explore');
+    await guest.form('discovery-search',{query:fixture.owner});
+    await guest.text('No projects match this view.');
+    await owner.evaluate(`sharedRequest('project/'+${JSON.stringify(id)}+'/settings',{audience:'Public'})`);
+    try{
+     await guest.form('discovery-search',{query:fixture.owner});
+     await guest.text('Hosted Studio QA project');
+     await guest.viewport(375,740);
+     assert.ok(await guest.evaluate('document.documentElement.scrollWidth <= innerWidth'));
+     await owner.open('#shared/me');
+     await owner.form('discovery-profile',{bio:'Writing about harbor mysteries.',genre:'Mystery',role:'Writer'});
+     await owner.text('Writing about harbor mysteries.');
+     await outsider.open('#shared/author/'+fixture.owner);
+     await outsider.text('Writing about harbor mysteries.');
+     await outsider.click('[data-action=shared-discovery-toggle][data-id^="follow-author:"]');
+     await outsider.waitFor('[data-action=shared-discovery-toggle][aria-pressed=true]');
+     await outsider.reload();
+     await outsider.waitFor('[data-action=shared-discovery-toggle][aria-pressed=true]');
+     await outsider.open('#shared/explore');
+     await outsider.form('discovery-search',{query:fixture.owner});
+     await outsider.click('[data-action=shared-discovery-toggle][data-id^="follow-project:"]');
+     await outsider.waitFor('[data-followed=true]');
+    }finally{
+     await owner.evaluate(`sharedRequest('project/'+${JSON.stringify(id)}+'/settings',{audience:'Invite only'})`);
+    }
+    console.log('Live staging browser verified exact Workshop Resume after reload, guest search and mobile layout, private discovery, public profiles, and persisted follows.');
+   }
    console.log('Live staging browser verified same-project autosave, independent sign-in, private access, checkpoint restore, fullscreen map position, and branch publication.');
    if(hostedAi){
     const child=await owner.evaluate('[...document.querySelectorAll(".map-page")].find(page=>page.textContent==="The second page").dataset.id');
@@ -1045,11 +1118,15 @@ async function main(){
   await writer.text('continuity');
   await writer.open('#shared/explore');await writer.text('Discoverable mystery');
   await writer.text('locked room');
-  await writer.text('continuity');
   assert.equal(await writer.evaluate('document.querySelector("#view").innerText.includes("Disposable critique workshop")'),false);
-  await writer.form('follow-author',{});
-  await writer.text('Unfollow writer');
-  await writer.reload();await writer.text('Unfollow writer');
+  await writer.click('[data-action=shared-discovery-mode][data-id=writers]');
+  await writer.text('QA Owner');
+  const followOwner='a[href="#shared/author/qa-owner"]';
+  await writer.click(followOwner);
+  await writer.click('[data-action=shared-discovery-toggle]');
+  await writer.waitFor('[data-action=shared-discovery-toggle][aria-pressed=true]');
+  await writer.reload();
+  await writer.waitFor('[data-action=shared-discovery-toggle][aria-pressed=true]');
   await owner.open('#shared/profile');await owner.text('Open local Studio');
   await owner.form('profile-tags',{genre:'Mystery'});
   await owner.text('mystery');
