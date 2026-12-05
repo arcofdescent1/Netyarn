@@ -21,6 +21,17 @@ function draftMetadata(data,existing){
    metadata[key]=data[key];
   }else if(Object.hasOwn(previous,key))metadata[key]=previous[key];
  }
+ if(Object.hasOwn(data,'reviewDecisions')){
+  if(!Array.isArray(data.reviewDecisions)||data.reviewDecisions.length>64)throw fault(400,'A draft can stage up to 64 edit decisions.');
+  const keys=new Set();
+  metadata.reviewDecisions=data.reviewDecisions.map(record=>{
+   const id=record?.id,index=record?.index,decision=record?.decision,key=id+':'+index;
+   if(typeof id!=='string'||!(/^[a-f0-9-]{36}$/).test(id)||!Number.isInteger(index)||index<0||index>7||
+    !['accept','reject'].includes(decision)||keys.has(key))throw fault(400,'An edit decision is invalid.');
+   keys.add(key);
+   return {id,index,decision};
+  });
+ }else if(previous.reviewDecisions)metadata.reviewDecisions=previous.reviewDecisions;
  if(Object.hasOwn(data,'scraps')){
   if(!Array.isArray(data.scraps)||data.scraps.length>100||
    data.scraps.some(text=>typeof text!=='string')||data.scraps.join('').length>60000)

@@ -173,3 +173,118 @@ Object.assign(handlers,{
  'critique-reanchor':reanchorCritiquePassage
 });
 render();
+
+function sharedReviewAnchor(critique,page,project){
+ const anchor=critique.anchor;
+ if(!anchor)return '';
+ const latest=critique.reanchor,stale=(latest||anchor).version!==page.version;
+ const renderSource=source=>'<blockquote class="prose critique-original-passage">'+esc(source.leading)+'<mark>'+esc(source.quote)+'</mark>'+esc(source.trailing)+'</blockquote>';
+ return '<details class="studio-reference"><summary>Original passage · revision '+anchor.version+'</summary>'+renderSource(anchor)+'</details>'+
+  (latest?'<details class="studio-reference"><summary>Relinked passage · revision '+latest.version+'</summary>'+renderSource(latest)+'</details>':'')+
+  (stale&&!project.archived&&page.author===sharedAccount?.id&&page.status==='published'?
+   '<details><summary>Relink this critique</summary><form data-shared-form="reanchor-critique" data-project="'+esc(project.id)+'" data-page="'+esc(page.id)+'">'+
+   '<input type="hidden" name="critique" value="'+esc(critique.id)+'"><input type="hidden" name="version" value="'+page.version+'">'+
+   '<label>Exact wording on revision '+page.version+'<textarea name="quote" maxlength="4000" required></textarea></label>'+
+   sharedButton('Link passage','locate')+'</form></details>':'');
+}
+function sharedRevisionControls(project,page){
+ if(!project.member||project.archived||page.status!=='published'||!['owner','steward','contributor','reviewer'].includes(project.role))return '';
+ return '<div class="actions">'+(page.author===sharedAccount?.id?
+  dynAction('open-shared-revision','Revise this page',project.id+'/'+page.id,'button'):
+  dynAction('propose-shared-edits','Suggest edits',project.id+'/'+page.id,'button'))+'</div>';
+}
+function sharedSuggestionCards(project,page,studio=false){
+ const items=(project.suggestions||[]).filter(item=>item.page===page.id);
+ if(!items.length)return '';
+ const staged=studio?studioSession.draft.reviewDecisions||[]:[];
+ const allowed=studio&&studioSession.shared.editingPublished&&page.author===sharedAccount?.id;
+ const pending=(item,edit)=>edit.decision==='pending'&&item.version===page.version&&!staged.some(record=>record.id===item.id&&record.index===edit.ordinal);
+ const buttons=(item,index,label)=>'<div class="actions">'+dynAction('shared-edit-choice','Accept'+label,item.id+':'+index+':accept','button primary')+
+  dynAction('shared-edit-choice','Reject'+label,item.id+':'+index+':reject','button')+'</div>';
+ return '<section class="studio-tracked"><h3>Suggested edits</h3>'+
+  (allowed&&staged.length?'<p class="muted">Staged decisions publish with your revision.</p>':'')+
+  items.map(item=>'<article class="studio-finding" id="shared-suggestion-'+esc(item.id)+'" tabindex="-1"><small>'+
+   sharedIdentity(item.authorName,item.authorHandle)+' · Revision '+item.version+(item.ai?' · AI-assisted':'')+'</small>'+
+   (item.note?'<p>'+esc(item.note)+'</p>':'')+
+   (item.version!==page.version&&item.edits.some(edit=>edit.decision==='pending')?'<p class="muted">These edits target an earlier revision.</p>':'')+
+   (allowed&&item.edits.filter(edit=>pending(item,edit)).length>1?buttons(item,'all',' all pending'):'')+
+   item.edits.map(edit=>{
+    const choice=staged.find(record=>record.id===item.id&&record.index===edit.ordinal);
+    const status=choice?(choice.decision==='accept'?'Acceptance staged':'Rejection staged'):
+     edit.decision==='accept'?'Accepted':edit.decision==='reject'?'Rejected':'Pending';
+    return '<div class="tracked-change">'+pill(status)+'<div><del>'+esc(edit.quote)+'</del></div><div><ins>'+
+     esc(edit.replacement||'(remove text)')+'</ins></div>'+
+     (allowed&&pending(item,edit)?buttons(item,edit.ordinal,''):'')+
+     (allowed&&choice?dynAction('shared-edit-clear','Clear staged decision',item.id+':'+edit.ordinal,'button'):'')+'</div>';
+   }).join('')+'</article>').join('')+'</section>';
+}
+function sharedStageEdit(value){
+ const s=studioSession;
+ if(!s?.shared?.editingPublished)return;
+ const [id,index,decision]=value.split(':'),page=s.shared.project.pages.find(page=>page.id===s.shared.revisionOf);
+ const item=s.shared.project.suggestions.find(item=>item.id===id);
+ if(!item||item.version!==page.version)return notify('This suggestion targets an earlier revision.');
+ const box=manuscriptEditor(),previous=s.draft.reviewDecisions||[];
+ const choices=item.edits.filter(edit=>edit.decision==='pending'&&(index==='all'||edit.ordinal===Number(index))&&
+  !previous.some(record=>record.id===id&&record.index===edit.ordinal));
+ if(!choices.length)return;
+ if(decision==='accept'){
+  const changes=choices.map(edit=>{
+   const first=box.value.indexOf(edit.quote);
+   const unique=first>=0&&box.value.indexOf(edit.quote,first+1)===-1;
+   const start=unique?first:box.value.slice(edit.start,edit.end)===edit.quote?edit.start:-1;
+   return {start,end:start+edit.quote.length,text:edit.replacement};
+  }).sort((a,b)=>b.start-a.start);
+  if(changes.some((change,i)=>change.start<0||i&&change.end>changes[i-1].start))
+   return notify('The quoted wording changed or overlaps another edit. Review the changes individually.');
+  let text=box.value;
+  for(const change of changes)text=text.slice(0,change.start)+change.text+text.slice(change.end);
+  box.value=text;s.draft.body=text;
+ }
+ s.draft.reviewDecisions=[...previous,...choices.map(edit=>({id,index:edit.ordinal,decision}))];
+ persistStudio();drawInspector();
+ document.getElementById('shared-suggestion-'+id)?.focus({preventScroll:true});
+}
+async function openSharedRevision(ref){
+ const [project,page]=ref.split('/');
+ try{
+  const {id}=await sharedRequest('project/'+project+'/open-revision',{page});
+  location.hash=sharedPath(project,'edit-draft')+'/'+id;
+ }catch(error){notify(error.message);}
+}
+async function proposeSharedEdits(ref){
+ const [id,pageId]=ref.split('/');
+ try{
+  const {project}=await sharedRequest('project/'+id);
+  const page=project.pages.find(item=>item.id===pageId&&item.status==='published');
+  if(!page)return notify('This page is unavailable.');
+  const pair=(index,optional)=>'<label>Exact quotation '+index+'<textarea name="quote'+index+'" maxlength="4000"'+(optional?'':' required')+'></textarea></label>'+
+   '<label>Proposed replacement '+index+'<textarea name="replacement'+index+'" maxlength="6000"></textarea></label>';
+  modal('Suggest edits to revision '+page.version,
+   '<details><summary>Read source text</summary><pre class="prose">'+esc(page.body)+'</pre></details>'+
+   '<p>Use exact wording from the page. Leave a replacement empty to suggest deleting the quotation.</p>'+pair(1,false)+
+   '<details><summary>Add another edit</summary>'+pair(2,true)+'</details>'+
+   area('Why you suggest these changes','note','',false)+
+   '<label><input type="checkbox" name="ai"> Mark as AI-assisted</label>','Send suggested edits',async form=>{
+    const edits=[1,2].flatMap(index=>{
+     const quote=form.get('quote'+index);
+     return quote?.trim()?[{quote,replacement:form.get('replacement'+index)||'',version:page.version}]:[];
+    });
+    await sharedRequest('project/'+id+'/suggest-edits',{page:page.id,edits,note:form.get('note'),ai:form.has('ai')});
+    notify('Suggested edits sent to the author.');render();
+   });
+ }catch(error){notify(error.message);}
+}
+Object.assign(handlers,{
+ 'open-shared-revision':openSharedRevision,
+ 'propose-shared-edits':proposeSharedEdits,
+ 'shared-edit-choice':sharedStageEdit,
+ 'shared-edit-clear':value=>{
+  const [id,index]=value.split(':'),s=studioSession;
+  if(!s?.shared?.editingPublished)return;
+  modal('Clear staged decision','<p>The manuscript stays as edited. The suggested edit returns to pending.</p>','Clear decision',()=>{
+   s.draft.reviewDecisions=(s.draft.reviewDecisions||[]).filter(record=>record.id!==id||record.index!==Number(index));
+   persistStudio();drawInspector();
+  });
+ }
+});

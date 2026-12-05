@@ -15,6 +15,8 @@ const hostedEditorial=process.argv.includes('--hosted-editorial');
 const hostedDiscovery=process.argv.includes('--hosted-discovery');
 const hostedCommunity=process.argv.includes('--hosted-community');
 const hostedInbox=process.argv.includes('--hosted-inbox');
+const hostedPhase4Outage=process.argv.includes('--hosted-phase4-outage');
+const hostedPhase4=hostedPhase4Outage||process.argv.includes('--hosted-phase4');
 const productionDiscovery=process.argv.includes('--production-discovery');
 const hostedStudio=hostedDiscovery||hostedAi||hostedEditorial||process.argv.includes('--hosted-studio');
 const hostedFooter=process.argv.includes('--hosted-footer');
@@ -111,9 +113,10 @@ async function main(){
   api=createSharedApi({filename:':memory:',origin,sendJson,deliver:async message=>deliveries.push(message),async requestBytes(req){
    const chunks=[];for await(const chunk of req)chunks.push(chunk);return Buffer.concat(chunks);
   }});
-  if(hostedInbox||hostedCommunity||hostedStudio||hostedFooter||hostedAdmin||hostedSignupLayout)origin='https://netyarn-staging.dseppi.workers.dev';
+  if(hostedPhase4||hostedInbox||hostedCommunity||hostedStudio||hostedFooter||hostedAdmin||hostedSignupLayout)origin='https://netyarn-staging.dseppi.workers.dev';
   if(productionDiscovery)origin='https://www.netyarn.com';
   const chromeArgs=['--headless','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+temp];
+  if(hostedPhase4)chromeArgs.push('--use-fake-device-for-media-stream','--use-file-for-fake-audio-capture='+path.join(__dirname,'.netyarn-data','voice-pilot','mic.wav'));
   browser=spawn(process.env.NETYARN_QA_CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe',
    [...chromeArgs,'about:blank'],{windowsHide:true,stdio:['ignore','ignore','pipe']});
   let chromeStderr='';
@@ -204,10 +207,11 @@ async function main(){
     await until(()=>evaluate('performance.timeOrigin!=='+previous+'&&document.readyState==="complete"').catch(()=>false),'fresh navigation');
    }
    const viewport=(width,height)=>send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false},sessionId);
-   return {evaluate,open,click,form,register,text,waitFor,reload,viewport};
+   const microphone=setting=>send('Browser.setPermission',{permission:{name:'microphone'},origin,setting,browserContextId});
+   return {evaluate,open,click,form,register,text,waitFor,reload,viewport,microphone};
   }
 
-  if(hostedInbox||hostedCommunity){
+  if(hostedPhase4||hostedInbox||hostedCommunity){
    const [owner,writer,reporter,moderator]=await Promise.all(Array.from({length:4},()=>client()));
    const fixture={prefix:'phase2-'+randomUUID().slice(0,8),spaces:[],projects:[]};
    const accounts=[owner,writer,reporter,moderator];
@@ -236,6 +240,132 @@ async function main(){
    }
    const call=(browser,route,data)=>browser.evaluate(`sharedRequest(${JSON.stringify(route)},${JSON.stringify(data)})`);
    const status=async(browser,path)=>browser.evaluate(`fetch('/api/shared/'+${JSON.stringify(path)},{cache:'no-store'}).then(r=>r.status)`);
+   if(hostedPhase4){
+    const room=(await call(owner,'community',{kind:'Group',title:'Studio QA '+fixture.prefix,policy:'Invite only'})).id;
+    fixture.spaces.push(room);
+    await call(owner,'community/'+room+'/invite',{handle:fixture.prefix+'-1',role:'member'});
+    const invite=(await call(writer,'community')).invitations.find(item=>item.space===room);
+    await call(writer,'community/'+room+'/offer',{id:invite.id,decision:'accept'});
+    const project=(await call(owner,'projects',{start:'seed',kind:'Branching story',title:'Studio parity '+fixture.prefix,
+     audience:'Group',spaceId:room,seedTitle:'Opening',seed:'The alder gate rattled. Fog covered the path.'})).id;
+    fixture.projects.push(project);
+    await fs.writeFile(path.join(__dirname,'.netyarn-data','hosted-community-fixture.json'),JSON.stringify(fixture));
+    const base='project/'+project;
+    const page=(await call(writer,base)).project.pages[0].id;
+    await writer.open('#shared/'+base+'/story/'+page+'/review');
+    await writer.form('critique',{body:'Keep this image grounded in the scene.',anchorQuote:'The alder gate rattled.'});
+    await writer.text('Keep this image grounded in the scene.');
+    await writer.click('[data-action=propose-shared-edits]');
+    await writer.waitFor('#dialog textarea[name=quote1]');
+    await writer.evaluate(`(()=>{const form=document.querySelector('#dialog form');form.elements.quote1.value='The alder gate rattled.';
+     form.elements.replacement1.value='The alder gate creaked.';form.elements.quote2.value='Fog covered the path.';
+     form.elements.replacement2.value='Fog rose from the path.';form.elements.note.value='Separate changes for the author.';form.requestSubmit();})()`);
+    await until(async()=> (await call(owner,base)).project.suggestions.length===1,'suggested edits received');
+    await owner.click('#shared-bell');
+    await owner.click('#shared-bell-panel [href*="/revision-note/"]');
+    await owner.waitFor('#writing-studio[open]');
+    await owner.waitFor('#studio-inspector .studio-tracked');
+    const suggestion=(await call(owner,base)).project.suggestions[0].id;
+    await owner.click('[data-action=shared-edit-choice][data-id="'+suggestion+':0:accept"]');
+    await owner.click('[data-action=shared-edit-choice][data-id="'+suggestion+':1:reject"]');
+    assert.equal(await owner.evaluate('document.querySelector("#studio-body").value'),'The alder gate creaked. Fog covered the path.');
+    await owner.click('[data-action=studio-tab][data-id=assistant]');
+    await owner.click('[data-action=netyarn-ai-pane][data-id=research]');
+    await owner.click('[data-action=netyarn-ai-note]');
+    await owner.evaluate(`(()=>{const form=document.querySelector('#dialog form');form.elements.title.value='Gate reference';
+     form.elements.text.value='Alder grows near wet ground.';form.requestSubmit();})()`);
+    await until(()=>owner.evaluate('!document.querySelector("#dialog").open&&document.querySelector("#studio-inspector").innerText.includes("Gate reference")'),'saved research note');
+    const pdfText='Research notes for Netyarn. A Fresnel lens focuses the beam.';
+    const pdfStream='BT /F1 12 Tf 50 742 Td ('+pdfText+') Tj ET';
+    const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+     '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Length '+pdfStream.length+' >>\nstream\n'+pdfStream+'\nendstream'];
+    let pdf='%PDF-1.4\n';const offsets=[0];
+    objects.forEach((object,i)=>{offsets.push(pdf.length);pdf+=(i+1)+' 0 obj\n'+object+'\nendobj\n';});
+    const xref=pdf.length;
+    pdf+='xref\n0 6\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+
+     'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
+    const assetUpload=(name,input,mime,value)=>owner.evaluate(`(()=>{
+     const target=document.querySelector(${JSON.stringify(input)}), bytes=Uint8Array.from(atob(${JSON.stringify(value)}),c=>c.charCodeAt(0));
+     const transfer=new DataTransfer();transfer.items.add(new File([bytes],${JSON.stringify(name)},{type:${JSON.stringify(mime)}}));
+     target.files=transfer.files;target.dispatchEvent(new Event('change',{bubbles:true}));
+    })()`);
+    await owner.click('[data-action=netyarn-ai-pdf]');
+    await assetUpload('studio-reference.pdf','#dialog input[type=file]','application/pdf',Buffer.from(pdf).toString('base64'));
+    await owner.click('#dialog #submit');
+    await until(()=>owner.evaluate('!document.querySelector("#dialog").open&&document.querySelector("#studio-inspector").innerText.includes("studio-reference.pdf")'),'hosted PDF extraction',400);
+    await owner.evaluate('document.querySelector("#netyarn-web-query").value="Fresnel lens"');
+    await owner.click('[data-action=netyarn-ai-search]');
+    try{
+     await until(()=>owner.evaluate('[...document.querySelectorAll("#studio-inspector a")].some(a=>a.href.startsWith("https://en.wikipedia.org/"))'),'hosted Wikipedia search',300);
+    }catch(error){throw Error(error.message+' '+await owner.evaluate('document.querySelector("#studio-inspector .note")?.textContent||""'));}
+    await owner.click('[data-action=studio-tab][data-id=transcripts]');
+    const sample=await fs.readFile(path.join(__dirname,'.netyarn-data','voice-pilot','mic.wav'));
+    await assetUpload('studio-microphone.wav','#speech-file','audio/wav',sample.toString('base64'));
+    if(hostedPhase4Outage){
+     await until(()=>owner.evaluate('document.querySelector("#transcript-status").textContent.includes("usage limit")'),'cloud speech usage limit',300);
+     assert.ok(await owner.evaluate('studioSession.recordingRecovery.pcm.length>0&&!document.querySelector("#speech-recovery").hidden'));
+     await owner.click('[data-action=studio-save]');
+     await until(()=>owner.evaluate('studioSession.saveState==="Saved to your account"'),'draft saves during transcription outage');
+     await owner.click('[data-action=studio-close]');
+     await owner.click('[data-action=speech-discard-recovery]');
+     await owner.evaluate(`(()=>{studioSession.draft.transcripts=[{id:crypto.randomUUID(),title:'QA recovery fixture',duration:2,
+      segments:[{start:0,end:1,text:'Please keep this selected sentence.',speaker:'',selected:false},
+       {start:1,end:2,text:'This sentence remains private.',speaker:'',selected:false}]}];drawInspector();})()`);
+    }else{
+     try{await until(()=>owner.evaluate('!!document.querySelector(".speech-segments [data-field=text]")'),'hosted voice transcript',300);}
+     catch(error){throw Error(error.message+' '+await owner.evaluate('document.querySelector("#transcript-status")?.textContent||""'));}
+    }
+    await owner.evaluate(`(()=>{const form=document.querySelector('.speech-segments'),speaker=form.querySelector('[data-field=speaker]'),
+     selected=form.querySelector('[data-field=selected]');speaker.value='Workshop reader';speaker.dispatchEvent(new Event('input',{bubbles:true}));
+     selected.click();})()`);
+    await owner.click('[data-action=speech-transcript-share]');
+    await owner.waitFor('#dialog select[name=group]');
+    await owner.evaluate(`document.querySelector('#dialog select[name=group]').value=${JSON.stringify(room)}`);
+    await owner.click('#dialog #submit');
+    await until(async()=> (await call(writer,'community/'+room)).posts.some(post=>post.body.includes('Workshop reader:')),'authorized transcript excerpt delivery');
+    const authorDraft=(await call(owner,base)).project.drafts[0].id;
+    await owner.click('[data-action=studio-tab][data-id=versions]');
+    await owner.click('[data-action=shared-studio-snapshot]');
+    await owner.evaluate('document.querySelector("#dialog input[name=label]").value="Phase 4 full checkpoint"');
+    await owner.click('#dialog #submit');
+    await until(async()=> (await call(owner,base)).project.drafts.find(d=>d.id===authorDraft)?.checkpoints.length===1,'server checkpoint');
+    await owner.click('[data-action=studio-submit]');
+    await owner.click('#dialog #submit');
+    await owner.waitFor('[data-shared-map]');
+    await until(async()=> (await call(writer,base)).project.pages[0].version===2,'published page revision');
+    const detail=(await call(writer,base)).project;
+    assert.equal(detail.pages[0].body,'The alder gate creaked. Fog covered the path.');
+    assert.deepEqual(detail.suggestions[0].edits.map(edit=>edit.decision),['accept','reject']);
+    assert.equal(detail.critiques[0].anchor.quote,'The alder gate rattled.');
+    assert.equal(await status(reporter,base),404);
+    await writer.open('#shared/'+base+'/draft/'+page);
+    await writer.waitFor('#writing-studio[open]');
+    await writer.microphone('denied');
+    await writer.click('[data-action=speech-toggle]');
+    await until(()=>writer.evaluate('document.querySelector("#speech-status").textContent.includes("access is blocked")'),'microphone denial and recovery');
+    await writer.microphone('granted');
+    await writer.evaluate(`(()=>{const get=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+     navigator.mediaDevices.getUserMedia=async(...args)=>(window.qaStream=await get(...args));})()`);
+    await writer.click('[data-action=speech-toggle]');
+    await until(()=>writer.evaluate('document.querySelector("[data-action=speech-toggle]").getAttribute("aria-pressed")==="true"'),'microphone listening');
+    if(hostedPhase4Outage){
+     await until(()=>writer.evaluate('studioSession.recordingRecovery?.pcm.length>0'),'raw dictation recovery',420);
+     await writer.evaluate(`(()=>{const box=document.querySelector('#studio-body');box.value='Typed during the provider outage.';
+      box.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+     await until(async()=> (await call(writer,base)).project.drafts.some(draft=>draft.body==='Typed during the provider outage.'),
+      'manuscript autosave while voice service is limited');
+    }else{
+     const dictated=await until(()=>writer.evaluate('document.querySelector("#studio-body").value.trim()'),'hosted live dictation',650);
+     assert.match(dictated,/solemn|oath|forebears|sworn|world|poverty|mortal|century/i);
+     await writer.evaluate('qaStream.getAudioTracks()[0].dispatchEvent(new Event("ended"))');
+    }
+    await until(()=>writer.evaluate('qaStream.getAudioTracks()[0].readyState==="ended"'),'interruption stops microphone');
+    console.log(hostedPhase4Outage?
+     'Live staging verified tracked edits, original critique evidence, PDF and web research, account checkpoints, excerpt sharing with a fixture, microphone denial, recoverable audio and autosave during the real provider outage. Successful live transcription remains unverified.':
+     'Live staging verified anchored critique, partial tracked edits, PDF and web research, Whisper upload and excerpt sharing, account checkpoints, and live microphone recovery.');
+    return;
+   }
    if(hostedInbox){
     await owner.waitFor('#header-inbox:not([hidden])');
     await owner.click('#header-inbox');

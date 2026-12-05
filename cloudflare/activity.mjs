@@ -6,7 +6,7 @@ const labels={
  critique:'New critique','critique-reply':'Reply to your critique',published:'New page on a story you follow',
  'review-request':'A page is ready for review','review-decision':'Review decision recorded','space-invite':'Community invitation',
  'connection-request':'Connection request','connection-accepted':'Connection accepted','site-outcome':'Platform report outcome',
- 'mention':'You were mentioned'
+ 'mention':'You were mentioned','edit-proposal':'Suggested manuscript edit','edit-decision':'Suggested edit decision'
 };
 const projectKinds=['critique','critique-reply','published','review-request','review-decision'];
 export const activityStatement=(db,{kind,actor,scope,target,detail='',sql,args=[]})=>db.stmt(`INSERT INTO activity_notices
@@ -26,6 +26,9 @@ const valid=`CASE WHEN n.kind IN ('critique','critique-reply','published','revie
  WHEN 'critique' THEN EXISTS(SELECT 1 FROM site_visible_critiques c WHERE c.id=n.detail AND c.project=p.project AND c.page=p.id)
  WHEN 'critique-reply' THEN EXISTS(SELECT 1 FROM site_visible_critiques c WHERE c.id=n.detail AND c.project=p.project AND c.page=p.id)
  ELSE p.author=n.recipient AND EXISTS(SELECT 1 FROM hosted_review_events e WHERE e.id=n.detail AND e.page=p.id) END))
+ WHEN n.kind IN ('edit-proposal','edit-decision') THEN ${projectVisible}
+ AND EXISTS(SELECT 1 FROM studio_suggestions s JOIN site_visible_pages p ON p.id=s.page WHERE s.id=n.detail AND s.page=n.target
+  AND s.project=n.scope AND p.status='published' AND n.recipient=CASE n.kind WHEN 'edit-proposal' THEN p.author ELSE s.author END)
  WHEN n.kind='site-outcome' THEN EXISTS(SELECT 1 FROM site_admin_events e WHERE e.item=n.target AND e.id=n.detail AND e.category='report'
  AND (EXISTS(SELECT 1 FROM site_reports r WHERE r.id=e.item AND r.reporter=n.recipient)
  OR EXISTS(SELECT 1 FROM site_message_reports r WHERE r.id=e.item AND r.reporter=n.recipient)))
@@ -42,6 +45,8 @@ function linkFor(row){
  if(row.kind==='space-invite')return 'community/'+row.scope+'/invitation';
  if(row.kind==='mention')return 'community/'+row.scope+'/reply/'+row.target;
  const base='project/'+row.scope+'/story/'+row.target;
+ if(row.kind==='edit-proposal')return 'project/'+row.scope+'/revision-note/'+row.target+'/'+row.detail;
+ if(row.kind==='edit-decision')return base+'/suggestion~'+row.detail;
  return row.kind==='critique'||row.kind==='critique-reply'?base+'/critique~'+row.detail:
   row.kind==='review-decision'?'project/'+row.scope+'/review/'+row.target+'/review-decision~'+row.detail:
   row.kind==='review-request'?'project/'+row.scope+'/review/'+row.target+'/'+row.kind:base;

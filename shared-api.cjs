@@ -7,6 +7,7 @@ const {createSharedCommunity}=require('./shared-community.cjs');
 const {createAccountSecurity}=require('./account-security.cjs');
 const {createAccountMail}=require('./account-mail.cjs');
 const {draftMetadata,draftText}=require('./shared-draft-fields.cjs');
+const {anchoredQuote,enrichStudioReview,revisionWorkflow}=require('./cloudflare/studio-review.mjs');
 const fs=require('node:fs');
 const path=require('node:path');
 
@@ -91,7 +92,7 @@ function createSharedApi({filename,origin,requestBytes,sendJson,deliver=async()=
    db.exec("ALTER TABLE "+table+" ADD COLUMN metadata TEXT NOT NULL DEFAULT '{}'");
   }
  }
- for(const migration of ['0009_discovery.sql','0010_discovery_resume.sql']){
+ for(const migration of ['0009_discovery.sql','0010_discovery_resume.sql','0015_studio_review.sql']){
   const sql=fs.readFileSync(path.join(__dirname,'cloudflare','migrations',migration),'utf8');
   db.exec(sql);
  }
@@ -422,14 +423,16 @@ function createSharedApi({filename,origin,requestBytes,sendJson,deliver=async()=
    const revision=existing?existing.revision_of:data.revisionOf;
    if(revision){
     const target=projectPage(revision,project);
-    if(target.author!==user.id||!member||target.status!=='revision' ||target.hidden)throw fault(403,'Only the current author can revise this submission.');
+    const base=existing&&target.status==='published'?get('SELECT version FROM studio_revision_bases WHERE draft=?',existing.id):null;
+    if(target.author!==user.id||!member||(target.status!=='revision'&&!base)||target.hidden)throw fault(403,'Only the current author can revise this page.');
+    if(base&&base.version!==target.version)throw fault(409,'This published page has a newer revision.');
    }else requireRole(access,['owner','steward','contributor']);
    const starter=existing&&existing.parent===null&&!existing.revision_of;
    let parent;
    if(starter){
     requireRole(access,['owner']);
     if(get('SELECT 1 FROM pages WHERE project=? AND parent IS NULL',project.id))throw fault(409,'This project already has a first page.');
-   }else{
+   }else if(!(revision&&existing?.parent===null)){
     const parentId=existing?.parent||data.parent;
     parent=projectPage(parentId||(revision&&projectPage(revision,project).parent),project);
     if(revision&&projectPage(revision,project).parent!==parent.id)throw fault(400,'The revision must keep its original parent.');
@@ -463,7 +466,7 @@ function createSharedApi({filename,origin,requestBytes,sendJson,deliver=async()=
    const id=uuid();
    transaction(()=>{
     run('INSERT INTO drafts(id,project,owner,parent,revision_of,title,body,version,updated,metadata) VALUES (?,?,?,?,?,?,?,?,?,?)',
-     id,project.id,user.id,parent.id,revision||null,title,text,1,Date.now(),JSON.stringify(metadata));
+     id,project.id,user.id,parent?.id||null,revision||null,title,text,1,Date.now(),JSON.stringify(metadata));
     if(label)insertCheckpoint(id,label,{title,body:text,...metadata});
    });
    return {id,version:1,checkpoints:draftCheckpoints(id)};
@@ -632,8 +635,10 @@ function createSharedApi({filename,origin,requestBytes,sendJson,deliver=async()=
    if(!publishedLineage(item,project)&&!(staff&&item.status==='pending'&&!item.hidden))throw fault(404,'Page unavailable.');
    const parent=data.parent?get('SELECT id,author FROM critiques WHERE id=? AND project=? AND page=?',field(data.parent,'reply target',36),project.id,item.id):null;
    if(data.parent&&!parent)throw fault(404,'Reply target unavailable.');
+   const critique=uuid(),anchor=data.anchor?anchoredQuote(item,data.anchor):null;
    transaction(()=>{
-    run('INSERT INTO critiques(id,project,page,author,body,created,parent) VALUES (?,?,?,?,?,?,?)',uuid(),project.id,item.id,user.id,field(data.body,'critique',5000),Date.now(),parent?.id||null);
+    run('INSERT INTO critiques(id,project,page,author,body,created,parent) VALUES (?,?,?,?,?,?,?)',critique,project.id,item.id,user.id,field(data.body,'critique',5000),Date.now(),parent?.id||null);
+    if(anchor)run('INSERT INTO studio_critique_anchors(critique,project,page,original) VALUES (?,?,?,?)',critique,project.id,item.id,JSON.stringify(anchor));
     if(parent)mail.queue('replies',project,[parent.author],user.id,item.status==='pending'?'review':'story/'+item.id+'/review');
     else mail.queue('feedback',project,[item.author,project.owner],user.id,item.status==='pending'?'review':'story/'+item.id+'/review');
    });
@@ -940,7 +945,10 @@ function createSharedApi({filename,origin,requestBytes,sendJson,deliver=async()=
     requireRole(access,['owner','steward','contributor']);
     return sendJson(response,200,{title:access.project.title,groups:outreachGroups(access,user)});
    }
-   if(!target[2]&&request.method==='GET')return sendJson(response,200,{project:projectDetail(accessFor(target[1],user),user)});
+   if(!target[2]&&request.method==='GET'){
+    const detail=projectDetail(accessFor(target[1],user),user);
+    return sendJson(response,200,{project:{...detail,...await enrichStudioReview({all},detail.id,detail.critiques,detail.member,detail.pages)}});
+   }
    if(target[2]&&request.method==='POST'){
     const data=await body(request);
     const access=accessFor(target[1],user);
@@ -953,6 +961,13 @@ function createSharedApi({filename,origin,requestBytes,sendJson,deliver=async()=
     if(target[2]==='email-preferences'){
      if(!access.member&&!get('SELECT 1 FROM project_follows WHERE account=? AND project=?',user.id,access.project.id))throw fault(403,'Join or follow this project first.');
      return sendJson(response,200,mail.savePreferences(user,access.project.id,data));
+    }
+    if(['open-revision','publish-revision','suggest-edits','reanchor-critique'].includes(target[2])){
+     const adapter={get,all,run:(sql,...args)=>({meta:run(sql,...args)}),stmt:(sql,...args)=>[sql,...args],
+      batch:steps=>transaction(()=>steps.map(([sql,...args])=>({meta:run(sql,...args)})))};
+     const result=await revisionWorkflow(adapter,{project:{...access.project,archived:access.archived},user,role:access.role,operation:target[2],data,
+      pageView:(page,id)=>get('SELECT * FROM discovery_visible_pages WHERE id=? AND project=?',String(page||''),id)});
+     return sendJson(response,200,result);
     }
     const result=updateProject(user,access,target[2],data);
     void mail.flush().catch(()=>{});

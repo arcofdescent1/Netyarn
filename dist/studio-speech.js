@@ -68,16 +68,19 @@ function wavFromPcm(frames,samples){
  for(const frame of frames)for(const value of frame){out.setInt16(offset,value,true);offset+=2;}
  return bytes;
 }
+const hostedSpeech=()=>Boolean(studioSession?.shared&&sharedStaging);
+const speechEndpoint=()=>hostedSpeech()?'/api/shared/project/'+studioSession.shared.project.id+'/studio-speech':'/api/speech';
 async function ensureSpeech(){
- if(!hasLocalBridge())throw Error('Open Netyarn at its local web address to use private transcription.');
- const response=await fetch('/api/speech/status'), outcome=await response.json();
- if(!response.ok||!outcome.ready)throw Error('The local Whisper runtime is unavailable.');
+ if(!hasLocalBridge()&&!hostedSpeech())throw Error('Open a shared project in Writing Studio to use transcription.');
+ const response=await fetch(speechEndpoint()+(hostedSpeech()?'':'/status')), outcome=await response.json();
+ if(!response.ok||!outcome.ready)throw Error(outcome.error||'Transcription is temporarily unavailable.');
 }
 function transcribePcm(frames,count,signal){
  if(!count)return Promise.resolve([]);
+ const endpoint=speechEndpoint()+(hostedSpeech()?'':'/transcribe');
  const job=async()=>{
   if(signal?.aborted)throw new DOMException('Canceled','AbortError');
-  const response=await fetch('/api/speech/transcribe',{
+  const response=await fetch(endpoint,{
    method:'POST',headers:{'Content-Type':'audio/wav'},body:wavFromPcm(frames,count),signal
   });
   const result=await response.json();
@@ -136,12 +139,21 @@ function flushDictation(capture){
  if(count<speechRate/2||Math.sqrt(power/count)<.005)return;
  const session=capture.owner;
  session.pendingJobs++;
- refreshSpeechStatus('Transcribing locally…');
+ refreshSpeechStatus('Transcribing…');
  const work=transcribePcm(frames,count,session.abort.signal).then(rows=>{
   receiveDictation(session,rows);
   if(!rows.length&&dictation===session)refreshSpeechStatus();
  }).catch(error=>{
-  if(!session.abort.signal.aborted)refreshSpeechStatus(error.message);
+  if(session.abort.signal.aborted||studioSession!==session.studio)return;
+  const old=session.studio.recordingRecovery;
+  const previous=old?.kind==='dictation'?old.pcm:null;
+  const pcm=new Int16Array((previous?.length||0)+count);
+  if(previous)pcm.set(previous);
+  let offset=previous?.length||0;
+  for(const frame of frames){pcm.set(frame,offset);offset+=frame.length;}
+  session.studio.recordingRecovery={kind:'dictation',title:'Interrupted dictation',pcm,segments:[],position:0};
+  if(speechCapture?.mode==='dictation'&&!speechCapture.stopping)void pauseDictation('Dictation paused. The audio is in Transcripts for retry or download.');
+  refreshSpeechStatus(error.message+' Recover the audio in Transcripts.');
  }).finally(()=>{
   session.pendingJobs--;
  });
@@ -153,7 +165,10 @@ function acceptSpeechFrame(capture,frame){
  if(!output.pcm.length)return;
  capture.frames.push(output.pcm);
  capture.count+=output.pcm.length;capture.power+=output.power;
- if(capture.mode==='dictation'&&!capture.stopping&&capture.count>=dictationSeconds*speechRate)flushDictation(capture);
+ if(capture.mode==='dictation'&&!capture.stopping&&capture.count>=dictationSeconds*speechRate){
+  if(capture.owner.pendingJobs>=3)void pauseDictation('Dictation paused while transcription catches up.');
+  else flushDictation(capture);
+ }
  if(capture.mode==='recording'&&!capture.stopping&&capture.count>=recordingSeconds*speechRate)finishRecording();
 }
 async function startSpeechCapture(mode,owner){
@@ -263,11 +278,14 @@ function selectedTranscript(){
 function transcriptStudioPane(){
  const entries=transcriptList(), current=selectedTranscript();
  return '<section class="speech-transcripts"><h3>Private transcripts</h3>'+
-  '<p class="muted">Record a workshop or upload a voice memo. Audio is processed locally. Add speaker names as you review the transcript.</p>'+
+  '<p class="muted">Record a workshop or upload a voice memo. '+(hostedSpeech()?'Audio is sent to Cloudflare for transcription. Netyarn saves the transcript in your account.':'Audio is processed locally.')+' Add speaker names as you review.</p>'+
   '<div class="speech-actions"><button type="button" class="button" id="speech-record" data-action="speech-record">'+iconLabel('mic','Record')+'</button>'+
   '<label class="button speech-upload">'+iconLabel('upload','Upload audio')+'<input id="speech-file" type="file" accept="audio/*,.m4a,.wav,.mp3,.ogg,.webm"></label>'+
   '<button type="button" class="button" id="speech-cancel" data-action="speech-cancel" hidden>Cancel</button></div>'+
   '<p id="transcript-status" class="muted" role="status"></p>'+
+  '<div class="actions" id="speech-recovery"'+(studioSession.recordingRecovery?'':' hidden')+'>'+
+   '<button type="button" class="button" data-action="speech-retry">Retry transcription</button>'+
+   '<button type="button" class="button" data-action="speech-download">Download recording</button></div>'+
   (current?'<label>Recording<select id="speech-transcript-picker">'+entries.map(entry=>'<option value="'+esc(entry.id)+'"'+(entry===current?' selected':'')+'>'+esc(entry.title)+'</option>').join('')+'</select></label>'+
    '<label>Transcript title<input id="speech-transcript-title" value="'+esc(current.title)+'" maxlength="120"></label>'+
    '<p class="muted">Check the segments you want to insert, save, or share.</p>'+
@@ -293,6 +311,8 @@ function refreshTranscriptControls(message){
  }
  if(file)file.disabled=!!transcriptJob||!!speechCapture||speechStarting;
  if(cancel)cancel.hidden=!transcriptJob;
+ const recovery=studioGet('#speech-recovery');
+ if(recovery)recovery.hidden=!studioSession?.recordingRecovery||Boolean(transcriptJob);
  if(status)status.textContent=recording?'Recording '+clockText((Date.now()-speechCapture.started)/1000):transcriptMessage;
 }
 async function decodeRecording(file){
@@ -317,16 +337,20 @@ async function reviewRecording(title,read){
  const job={studio:studioSession,abort:new AbortController()};
  transcriptJob=job;refreshTranscriptControls('Preparing audio…');
  try{
+  const recovery=job.studio.recordingRecovery?.title===title&&!read?job.studio.recordingRecovery:
+   {title,pcm:await read(),segments:[],position:0};
+  job.studio.recordingRecovery=recovery;
   await ensureSpeech();
-  const pcm=await read(),segments=[],block=speechRate*110;
-  for(let start=0;start<pcm.length;start+=block){
-   refreshTranscriptControls('Transcribing locally · '+clockText(start/speechRate)+' of '+clockText(pcm.length/speechRate));
+  const {pcm,segments}=recovery,block=speechRate*(hostedSpeech()?30:110);
+  for(let start=recovery.position;start<pcm.length;start+=block){
+   refreshTranscriptControls('Transcribing · '+clockText(start/speechRate)+' of '+clockText(pcm.length/speechRate));
    const chunk=pcm.subarray(start,start+block),offset=start/speechRate;
    const rows=await transcribePcm([chunk],chunk.length,job.abort.signal);
    for(const row of rows){
     const startTime=row.start+offset,endTime=Math.min(pcm.length/speechRate,row.end+offset);
     if(Number.isFinite(startTime)&&Number.isFinite(endTime)&&endTime>=startTime)segments.push({...row,start:startTime,end:endTime,speaker:'',selected:false});
    }
+   recovery.position=start+chunk.length;
   }
   if(job.abort.signal.aborted||studioSession!==job.studio)return;
   if(!segments.length)throw Error('No speech was found in this recording.');
@@ -341,6 +365,7 @@ async function reviewRecording(title,read){
    save();transcriptMessage='Transcript ready for review.';
   }
   if(studioSession!==job.studio)return;
+  job.studio.recordingRecovery=null;
   job.studio.transcriptId=entry.id;
   if(studioTab==='transcripts')drawInspector();
  }catch(error){
@@ -387,7 +412,7 @@ async function shareSpeechExcerpt(){
   let groups;
   try{
    const {spaces}=await sharedRequest('community');
-   groups=spaces.filter(group=>group.kind==='Group'&&group.member&&!group.archived);
+   groups=spaces.filter(group=>['Group','Guild'].includes(group.kind)&&group.member&&!group.archived);
   }catch(error){return notify(error.message);}
   if(studioSession!==session||!studioDialog.open)return;
   if(!groups.length)return notify('Join an active group in Shared Workshop to share this excerpt.');
@@ -423,6 +448,19 @@ Object.assign(handlers,{
  'speech-insert-pending':insertPendingSpeech,
  'speech-record':toggleRecording,
  'speech-cancel':()=>{transcriptJob?.abort.abort();},
+ 'speech-retry':()=>{const pending=studioSession?.recordingRecovery;if(pending)void reviewRecording(pending.title);},
+ 'speech-discard-recovery':()=>{
+  if(studioSession)studioSession.recordingRecovery=null;
+  if(dialog.open)dialog.close();
+  notify('Recording cleared. You can close Studio now.');
+ },
+ 'speech-download':()=>{
+  const pending=studioSession?.recordingRecovery;
+  if(!pending)return;
+  const url=URL.createObjectURL(new Blob([wavFromPcm([pending.pcm],pending.pcm.length)],{type:'audio/wav'}));
+  const link=document.createElement('a');link.href=url;link.download='netyarn-recording.wav';link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+ },
  'speech-transcript-insert':()=>{
   const text=transcriptExcerpt(false);
   if(text)speechInsert(text,continuityCaret());
@@ -480,6 +518,12 @@ function speechMayClose(){
  if(speechCapture?.mode==='dictation'){toggleDictation();notify('Dictation paused. Review the last dictated text before closing.');return false;}
  if(dictation?.pendingJobs||dictation?.pending.length){notify('Wait for dictation to finish and insert any pending text before closing.');return false;}
  if(transcriptJob){notify('Wait for transcription to finish or cancel it before closing.');return false;}
+ if(studioSession?.recordingRecovery){
+  modal('Keep this recording','<p>The audio is still in this Studio tab. Download a copy or return to Transcripts before closing.</p>'+
+   '<div class="actions">'+action('speech-download','Download recording')+action('speech-discard-recovery','Discard recording')+'</div>',
+   'Keep working',()=>{setStudioTab('transcripts');});
+  return false;
+ }
  return true;
 }
 handlers['studio-close']=()=>{

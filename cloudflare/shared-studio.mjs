@@ -1,4 +1,5 @@
 import {activityStatement} from './activity.mjs';
+import {anchoredQuote} from './studio-review.mjs';
 import fields from '../shared-draft-fields.cjs';
 const {draftMetadata,draftText}=fields;
 const fault=(status,message)=>Object.assign(new Error(message),{status});
@@ -37,12 +38,15 @@ export function hostedProjectStudio(db){
    return {parent:null,revision:null,starter};
   }
   const target=revision?await byPage(project.id,requireId(revision)):null;
-  if(revision&&(!target||target.author!==user.id||target.status!=='revision'))throw fault(403,'Only the current author can revise this submission.');
+  const base=existing&&target?.status==='published'?await db.get('SELECT version FROM studio_revision_bases WHERE draft=?',existing.id):null;
+  if(revision&&(!target||target.author!==user.id||(target.status!=='revision'&&!base)))throw fault(403,'Only the current author can revise this page.');
+  if(base&&base.version!==target.version)throw fault(409,'This published page has a newer revision.');
+  if(base&&!target.parent)return {parent:null,revision,starter:false,base:base.version};
   const parent=existing?.parent||data.parent||target?.parent;
   const parentPage=await byPage(project.id,requireId(parent));
   if(!parentPage||parentPage.status!=='published')throw fault(409,'The parent page is unavailable.');
   if(target&&target.parent!==parent)throw fault(400,'A revision must keep its original parent.');
-  return {parent,revision,starter:false};
+  return {parent,revision,starter:false,base:base?.version};
  }
  function permittedDraft(project,user,context){
   const guard=accessClause(project.id,user.id,context.starter?[]:context.revision?reviewers:writers);
@@ -51,8 +55,8 @@ export function hostedProjectStudio(db){
    guard.values.push(project.id);
   }
   if(context.revision){
-   guard.query+=" AND EXISTS (SELECT 1 FROM pages WHERE id=? AND project=? AND author=? AND status='revision')";
-   guard.values.push(context.revision,project.id,user.id);
+   guard.query+=" AND EXISTS (SELECT 1 FROM site_visible_pages WHERE id=? AND project=? AND author=? AND status=? AND (? IS NULL OR version=?))";
+   guard.values.push(context.revision,project.id,user.id,context.base?'published':'revision',context.base??null,context.base??null);
   }
   return guard;
  }
@@ -108,6 +112,7 @@ export function hostedProjectStudio(db){
   if(!draft)throw fault(404,'Draft unavailable.');
   requireVersion(data,draft);
   const context=await draftContext(project,user,role,data,draft);
+  if(context.base)throw fault(409,'Publish this author revision from its revision review.');
   const info=JSON.parse(draft.metadata);
   if(!draft.title.trim()||!draft.body.trim())throw fault(400,'Add a title and body before submitting.');
   if(info.image&&!info.alt?.trim())throw fault(400,'Add a description for the illustration.');
@@ -161,13 +166,16 @@ export function hostedProjectStudio(db){
   const body=draftText(data.body,'critique',5000).trim();
   if(!body)throw fault(400,'Write a critique before posting.');
   const guard=accessClause(project.id,user.id,page.status==='pending'?staff:reviewers);
-  const critiqueId=uuid();
+  const critiqueId=uuid(),anchor=data.anchor?anchoredQuote(page,data.anchor):null;
   const write=db.stmt(`INSERT INTO project_critiques SELECT ?,?,?,?,?,?,? WHERE ${guard.query}
-   AND EXISTS (SELECT 1 FROM site_visible_pages WHERE id=? AND status=?)`,critiqueId,project.id,page.id,user.id,parent,body,Date.now(),...guard.values,page.id,page.status);
+   AND EXISTS (SELECT 1 FROM site_visible_pages WHERE id=? AND status=? AND (? IS NULL OR version=?))`,
+   critiqueId,project.id,page.id,user.id,parent,body,Date.now(),...guard.values,page.id,page.status,anchor?.version??null,anchor?.version??null);
+  const saveAnchor=anchor?db.stmt(`INSERT INTO studio_critique_anchors(critique,project,page,original)
+   SELECT id,project,page,? FROM project_critiques WHERE id=?`,JSON.stringify(anchor),critiqueId):null;
   const activity=activityStatement(db,{kind:parent?'critique-reply':'critique',actor:user.id,scope:project.id,target:page.id,detail:critiqueId,
    sql:parent?`SELECT p.author AS account FROM project_critiques p WHERE p.id=? AND EXISTS(SELECT 1 FROM project_critiques WHERE id=?)`:
     `SELECT author AS account FROM pages WHERE id=? AND EXISTS(SELECT 1 FROM project_critiques WHERE id=?)`,args:[parent||page.id,critiqueId]});
-  const [result]=await db.batch([write,activity]);
+  const [result]=await db.batch([write,...(saveAnchor?[saveAnchor]:[]),activity]);
   if(!result.meta.changes)throw fault(409,'The page or permissions changed.');
   return {ok:true,id:critiqueId};
  }

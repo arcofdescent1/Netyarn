@@ -102,7 +102,7 @@ function syncAiForm(){
  if(prompt)config.brief=prompt.value;
  const context=studioGet('#studio-share-context');
  if(context)studioSession.shareContext=context.checked;
- for(const [id,key] of [['netyarn-ai-project','projectScope'],['netyarn-ai-research','includeResearch'],['netyarn-ai-web','includeWeb']]){
+ for(const [id,key] of [['netyarn-ai-project','projectScope'],['netyarn-ai-research','includeResearch'],['netyarn-ai-web','includeWeb'],['netyarn-ai-voice-context','includeVoice']]){
   const checkbox=studioGet('#'+id);if(checkbox)config[key]=checkbox.checked;
  }
  return config;
@@ -114,9 +114,10 @@ function aiFormPane(config){
   '<optgroup label="'+esc(name)+'">'+tools.map(([id,label])=>'<option value="'+id+'" '+(id===config.tool?'selected':'')+'>'+esc(label)+'</option>').join('')+'</optgroup>').join('')+'</select></label>'+
   '<label>'+ (aiPromptNeeded.has(task.id)?'Your brief or question':'Optional brief')+'<textarea id="netyarn-ai-brief" rows="3" placeholder="Give NetyarnAI a direction">'+esc(config.brief)+'</textarea></label>'+
   '<div class="ai-context-options"><label class="studio-check-label"><input type="checkbox" id="studio-share-context" '+(studioSession.shareContext?'checked':'')+'> Include selected branch context</label>'+
-  (!hosted&&aiUsesProject.has(task.id)?'<label class="studio-check-label"><input type="checkbox" id="netyarn-ai-project" '+(config.projectScope?'checked':'')+'> '+(task.id==='continuity'?'Search all approved pages on this path':'Search other branches and my drafts in this project')+'</label>':'')+
-  (!hosted?'<label class="studio-check-label"><input type="checkbox" id="netyarn-ai-research" '+(config.includeResearch?'checked':'')+'> Include matching library notes and PDFs</label>':'')+
-  (!hosted&&config.web.length?'<label class="studio-check-label"><input type="checkbox" id="netyarn-ai-web" '+(config.includeWeb?'checked':'')+'> Include public research results</label>':'')+'</div>'+
+  (aiUsesProject.has(task.id)&&task.id!=='continuity'?'<label class="studio-check-label"><input type="checkbox" id="netyarn-ai-project" '+(config.projectScope?'checked':'')+'> '+(task.id==='continuity'?'Search all approved pages on this path':'Search other branches and my drafts in this project')+'</label>':'')+
+  '<label class="studio-check-label"><input type="checkbox" id="netyarn-ai-research" '+(config.includeResearch?'checked':'')+'> Include matching library notes and PDFs</label>'+
+  (studioAiVoice()?'<label class="studio-check-label"><input type="checkbox" id="netyarn-ai-voice-context" '+(config.includeVoice?'checked':'')+'> Include my saved voice sample</label>':'')+
+  (config.web.length?'<label class="studio-check-label"><input type="checkbox" id="netyarn-ai-web" '+(config.includeWeb?'checked':'')+'> Include public research results</label>':'')+'</div>'+
   '<details class="studio-reference"><summary>Preview selected branch context</summary><p class="studio-output">'+esc(assistantContext())+'</p></details>';
  const actions=studioRequest?action('studio-cancel-qwen',iconLabel('x','Cancel')):
   (hasLocalBridge()||hosted?action('studio-qwen',iconLabel('sparkles','Run NetyarnAI'),'button primary'):'')+(!hosted?action('studio-ai-preview','Try a local check'):'');
@@ -124,18 +125,20 @@ function aiFormPane(config){
  return controls+'<p class="muted">'+role+'</p><div class="actions">'+actions+'</div>';
 }
 function aiResearchPane(config){
- return '<h3>Research library</h3><p class="muted">Notes and extracted PDF text stay in this project on this device.</p><div class="actions">'+
+ return '<h3>Research library</h3><p class="muted">'+(studioSession.shared?'Notes and extracted text are private to this draft.':'Notes and extracted text stay on this device.')+'</p><div class="actions">'+
   action('netyarn-ai-note',iconLabel('pencil','Add note'))+action('netyarn-ai-pdf',iconLabel('book-open','Add PDF'))+'</div>'+
-  (aiResearchNotes().map(n=>'<div class="row"><strong>'+esc(n.title)+'</strong><small> · '+n.pages.length+' '+(n.pages.length===1?'section':'sections')+'</small></div>').join('')||'<p class="muted">No research notes yet.</p>')+
+  (aiResearchNotes().map((n,index)=>'<details class="row"><summary>'+esc(n.title)+' · '+n.pages.length+' '+(n.pages.length===1?'section':'sections')+
+   '</summary>'+n.pages.map(section=>'<blockquote class="prose">'+(section.page?'<small>Page '+section.page+'</small>':'')+esc(section.text)+'</blockquote>').join('')+
+   dynAction('netyarn-ai-remove-research','Remove source',index,'button')+'</details>').join('')||'<p class="muted">No research notes yet.</p>')+
   '<div class="row"><h3>Search Wikipedia</h3><label>Public query<input id="netyarn-web-query" value="'+esc(config.webQuery)+'" maxlength="200"></label>'+
-  '<p class="muted">Only this query goes online. Your draft and library stay local.</p>'+
+  '<p class="muted">Only this query is sent to Wikipedia. Include results in a separate NetyarnAI request when you choose.</p>'+
   action('netyarn-ai-search',iconLabel('search','Search public sources'))+
   (config.web||[]).map(x=>'<article class="row"><a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">'+esc(x.title)+'</a><p>'+esc(x.text)+'</p></article>').join('')+
   (config.web.length?action('netyarn-ai-ask-web','Ask about these sources'):'')+'</div>'+
   (config.webError?'<p class="note">'+esc(config.webError)+'</p>':'');
 }
 function aiMediaPane(config){
- return '<h3>Narration preview</h3><p class="muted">Listen with an installed local voice. To create a chaptered audiobook with Narrabind, open Editions.</p><div class="actions">'+
+ return '<h3>Narration preview</h3><p class="muted">Listen to a narration preview with an installed browser voice.</p><div class="actions">'+
   action('netyarn-ai-speak',iconLabel('headphones','Read aloud'))+action('netyarn-ai-stop','Stop narration')+'</div>'+
   '<div class="row"><h3>Cover concept</h3><p class="muted">Download a typographic SVG cover for this draft. Use Cover & spot-art concepts for a written art brief.</p>'+
   list('Palette','netyarn-palette',['forest','ink','clay'],config.palette)+
@@ -147,7 +150,8 @@ function aiResultPane(){
  return '<section class="studio-finding ai-result" aria-live="polite"><strong>'+esc(result.label)+'</strong>'+
    '<div class="manuscript-rendered">'+manuscriptHtml(result.text,'netyarn-ai-result')+'</div>'+
    (result.sources?.length?'<details><summary>Sources supplied</summary><ul>'+result.sources.map(x=>
-    '<li>['+esc(x.ref)+'] '+(x.url?'<a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">'+esc(x.title)+'</a>':esc(x.title))+'</li>').join('')+'</ul></details>':'')+
+    '<li>['+esc(x.ref)+'] '+(x.url?'<a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">'+esc(x.title)+'</a>':esc(x.title))+
+     (x.text?'<details><summary>Read source passage</summary><blockquote>'+esc(x.text)+'</blockquote></details>':'')+'</li>').join('')+'</ul></details>':'')+
    '<div class="actions">'+(result.edit?action('netyarn-ai-apply',iconLabel('pencil',result.edit.mode==='replace'?'Apply replacement':'Insert at cursor'),'button primary'):'')+
    (result.bible?action('netyarn-ai-save-bible','Save to story bible'):'')+
    (result.generated?action('netyarn-ai-note-result','Save as draft note'):'')+'</div></section>';
@@ -204,9 +208,12 @@ async function runNetyarnAi(){
  try{
   const remote=session.shared;
   const endpoint=hosted?'/api/shared/project/'+encodeURIComponent(remote.project.id)+'/studio-ai':qwenApi+'/chat';
+  if(hosted&&(config.includeResearch||config.includeVoice||config.projectScope))await saveSharedStudio(session);
+  request.signal.throwIfAborted();
   const body=hosted?{task:task.id,brief:config.brief.trim(),title:(studioGet('#studio-title')?.value||'').slice(0,180),
    draft:aiDraftSlice(draft,task.mode==='replace'?4500:6800),following:material.following,includeBranch:session.shareContext,
-   draftId:remote.id,parent:remote.parent,revisionOf:remote.revisionOf}:
+   draftId:remote.id,parent:remote.parent,revisionOf:remote.revisionOf,includeResearch:config.includeResearch,
+   includeVoice:config.includeVoice===true,projectScope:config.projectScope,web:config.includeWeb?config.web.slice(0,6):[]}:
    {model:state.studioPrefs.model,messages:[{role:'system',content:system},{role:'user',content:user}]};
   const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},signal:request.signal,body:JSON.stringify(body)});
   const payload=await response.json(), text=payload.message?.content?.trim();
@@ -241,6 +248,21 @@ async function saveAiResearch(note){
  state.aiResearch=next;
  drawInspector();
 }
+function removeAiResearch(index){
+ const s=studioSession,notes=aiResearchNotes(),item=notes[Number(index)];
+ if(!item)return;
+ modal('Remove research source','<p>Remove '+esc(item.title)+' from this writing session’s library?</p>','Remove source',async()=>{
+  if(studioSession!==s)return;
+  const updated=notes.filter(note=>note!==item);
+  if(s.shared){
+   s.draft.aiResearch=updated;
+   await saveSharedStudio(s);
+  }else{
+   state.aiResearch[s.projectKey]=updated;save();
+  }
+  drawInspector();
+ });
+}
 function addAiNote(){
  modal('Add private research note',input('Title','title')+area('Note or excerpt','text'),'Save note',async f=>{
   const text=f.get('text').trim(),title=f.get('title').trim();
@@ -249,19 +271,37 @@ function addAiNote(){
  });
 }
 function addAiPdf(){
- if(!hasLocalBridge())return notify('Open the local Studio to extract text from a PDF.');
- modal('Add private research PDF','<label>PDF file<input type="file" name="pdf" accept=".pdf,application/pdf" required></label><p class="muted">Up to 12 MB. Netyarn keeps the extracted text and page references in this project.</p>','Extract text',async f=>{
+ const hosted=studioSession?.shared&&sharedStaging;
+ if(!hasLocalBridge()&&!hosted)return notify('Open a shared draft to extract PDF text.');
+ const endpoint=hosted?'/api/shared/project/'+studioSession.shared.project.id+'/studio-pdf':'/api/research/pdf';
+ const limit=hosted?5:12;
+ modal('Add private research PDF','<label>PDF file<input type="file" name="pdf" accept=".pdf,application/pdf" required></label><p class="muted">Up to '+limit+' MB. '+(hosted?'The PDF is sent to Cloudflare for extraction. Only the extracted text is saved to your draft.':'Netyarn keeps the extracted text and page references in this project.')+'</p>','Extract text',async f=>{
   const pdf=f.get('pdf');
-  if(!pdf?.size||!pdf.name.toLowerCase().endsWith('.pdf')||pdf.size>12*1024*1024)throw Error('Choose a PDF under 12 MB.');
-  const response=await fetch('/api/research/pdf',{method:'POST',headers:{'Content-Type':'application/pdf'},body:pdf});
+  if(!pdf?.size||!pdf.name.toLowerCase().endsWith('.pdf')||pdf.size>limit*1024*1024)throw Error('Choose a PDF under '+limit+' MB.');
+  const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/pdf'},body:pdf});
   const parsed=await response.json();
   if(!response.ok)throw Error(parsed.error||'The PDF could not be read.');
   await saveAiResearch({title:pdf.name,pages:parsed.pages});
   notify(parsed.truncated?'PDF text added. Only the supported page and text limits were read.':'PDF text added to the research library.');
  });
 }
+async function browserWikipediaSearch(query){
+ const url=new URL('https://en.wikipedia.org/w/api.php');
+ url.search=new URLSearchParams({action:'query',list:'search',srsearch:query,srlimit:'6',srnamespace:'0',srprop:'snippet',format:'json',origin:'*'});
+ const response=await fetch(url,{credentials:'omit',signal:AbortSignal.timeout(8000)});
+ if(!response.ok)throw Error('Wikipedia research is temporarily unavailable. Your private notes are still open.');
+ const result=await response.json(),rows=result.query?.search;
+ if(!Array.isArray(rows))throw Error('Wikipedia returned unreadable results.');
+ const plain=value=>new DOMParser().parseFromString(String(value||''),'text/html').body.textContent.trim();
+ return {sources:rows.slice(0,6).flatMap(row=>{
+  const text=plain(row.snippet).slice(0,1500),title=plain(row.title).slice(0,255);
+  return Number.isSafeInteger(row.pageid)&&text&&title?[{text,title,url:'https://en.wikipedia.org/?curid='+row.pageid}]:[];
+ })};
+}
 async function searchAiWeb(){
- if(!hasLocalBridge())return notify('Open the local Studio for public research.');
+ const hosted=studioSession?.shared&&sharedStaging;
+ if(!hasLocalBridge()&&!hosted)return notify('Open a shared draft to search public sources.');
+ const endpoint=hosted?'/api/shared/project/'+studioSession.shared.project.id+'/studio-research':'/api/research/web';
  if(!studioSession)return;
  const session=studioSession,config=aiSession();
  const query=studioGet('#netyarn-web-query')?.value.trim()||'';
@@ -270,9 +310,9 @@ async function searchAiWeb(){
  const button=studioGet('[data-action="netyarn-ai-search"]');
  if(button)button.disabled=true;
  try{
-  const response=await fetch('/api/research/web',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query})});
-  const found=await response.json();
-  if(!response.ok)throw Error(found.error||'Could not search Wikipedia.');
+  const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query})});
+  const found=hosted&&response.status===503?await browserWikipediaSearch(query):await response.json();
+  if(!response.ok&&!found.sources)throw Error(found.error||'Could not search Wikipedia.');
   config.web=found.sources;
   if(!config.web.length)config.webError='No matching sources.';
  }catch(error){config.webError=error.message;}
@@ -403,6 +443,7 @@ Object.assign(handlers,{
   const config=aiSession();config.pane='tools';config.tool='vault';config.includeWeb=true;config.brief=config.webQuery;drawInspector();
  },
  'netyarn-ai-voice':saveAiVoiceSample,'netyarn-ai-speak':speakAiDraft,'netyarn-ai-stop':()=>window.speechSynthesis?.cancel(),
+ 'netyarn-ai-remove-research':removeAiResearch,
  'netyarn-ai-cover':downloadAiCover,'netyarn-ai-art':()=>{const config=aiSession();config.pane='tools';config.tool='art';drawInspector();}
 });
 studioDialog.addEventListener('close',()=>{window.speechSynthesis?.cancel();aiUtterance=null;});

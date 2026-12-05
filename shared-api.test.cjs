@@ -431,4 +431,15 @@ test('independent account role matrix, non-disclosure, review, moderation, and m
  assert.equal((await expect(reviewer,'messages',undefined,200)).messages[0].read_at,null);
  await expect(reviewer,'messages/read',{sender:ids.contributor},200);
  assert.ok((await expect(reviewer,'messages',undefined,200)).messages[0].read_at);
+ await expect(contributor,guildRoute+'/suggest-edits',{page:guildSeed.id,ai:false,edits:[
+  {version:guildSeed.version,quote:'secret first',replacement:'quiet opening'}
+ ]},200);
+ const reviewedProject=(await expect(owner,guildRoute,undefined,200)).project;
+ const proposed=reviewedProject.suggestions.find(item=>item.page===guildSeed.id);
+ assert.ok(proposed);
+ const authorRevision=await expect(owner,guildRoute+'/open-revision',{page:guildSeed.id},200);
+ const reviewed=await expect(owner,guildRoute+'/draft',{id:authorRevision.id,version:1,title:guildSeed.title,
+  body:'A quiet opening page.',reviewDecisions:[{id:proposed.id,index:0,decision:'accept'}]},200);
+ await expect(owner,guildRoute+'/publish-revision',{id:authorRevision.id,version:reviewed.version},200);
+ assert.equal((await expect(contributor,guildRoute,undefined,200)).project.pages[0].body,'A quiet opening page.');
 });

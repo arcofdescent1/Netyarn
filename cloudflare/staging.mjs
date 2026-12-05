@@ -1,7 +1,9 @@
 import {readFactor,factorChallenge,startFactor,finishFactor} from './account-factors.mjs';
 import {hostedCommunity} from './community.mjs';
+import {enrichStudioReview,revisionWorkflow} from './studio-review.mjs';
+import {studioTranscribe,studioPdf,studioSearch} from './studio-media.mjs';
 import {hostedInbox} from './inbox.mjs';
-import {activities,deliverActivities,hostedConnect,preferences,reportOutcome,reviewOutcome} from './activity.mjs';
+import {activityStatement,activities,deliverActivities,hostedConnect,preferences,reportOutcome,reviewOutcome} from './activity.mjs';
 import {hostedQwenModel} from './studio-ai.mjs';
 import {hostedProjectStudio} from './shared-studio.mjs';
 import {runHostedStudioAi} from './studio-ai.mjs';
@@ -253,7 +255,7 @@ async function projectDetail(db,id,user){
  const members=owner?await db.all(`SELECT a.name,a.handle,m.role FROM hosted_project_roles m
   JOIN accounts a ON a.id=m.account WHERE m.project=? AND m.role<>'owner' ORDER BY a.handle`,id):[];
  return {...project,role,member,staff,pages,emailInvitations,members,communities:owner?await availableProjectSpaces(db,user):[],
-  drafts,critiques,editions:[],invitations:[],reports:[],decisions:[],chat:[],tags:[],emailPreferences:null};
+  drafts,...await enrichStudioReview(db,id,critiques,member,pages),editions:[],invitations:[],reports:[],decisions:[],chat:[],tags:[],emailPreferences:null};
 }
 async function sendProjectInvite(db,env,deliver,project,user,data){
  if(project.space_id)throw fault(409,'Invite this reader through the linked community.');
@@ -559,6 +561,19 @@ async function stageRequest(request,env,deliver){
    return json(await submitSiteReport(db,{...access,user,data:await boundedJson(request),
     limit:()=>rate(db,'site-report:'+user.id,8)}),201);
   }
+  if(['studio-speech','studio-pdf','studio-research'].includes(action)){
+   const access=await projectAccess(db,id,user);
+   if(access.project.archived||!['owner','steward','contributor','reviewer'].includes(access.role))
+    throw fault(403,'This action requires access to Writing Studio.');
+   if(action==='studio-speech'&&!post)return json({ready:Boolean(env.AI)});
+   if(!post)throw fault(405,'Send a Studio request.');
+   if(action==='studio-speech')return json(await studioTranscribe(env,request,async()=>{
+    await rate(db,'studio-speech:'+user.id,220);
+    await rate(db,'studio-speech:site',700);
+   }));
+   await rate(db,action+':'+user.id,action==='studio-pdf'?8:20);
+   return json(action==='studio-pdf'?await studioPdf(env,request,async()=>{}):await studioSearch(await boundedJson(request)));
+  }
   if(post&&action==='studio-ai'){
    const access=await projectAccess(db,id,user);
    const result=await runHostedStudioAi({env,db,...access,user,data:await boundedJson(request),signal:request.signal,limit:async(resuming)=>{
@@ -574,6 +589,20 @@ async function stageRequest(request,env,deliver){
    if(!member&&!await db.get('SELECT 1 FROM project_follows WHERE project=? AND account=?',id,user.id))
     throw fault(404,'Project unavailable.');
    return json(await preferences(db,user,id,request.method,post?await boundedJson(request):null));
+  }
+  if(post&&['open-revision','publish-revision','suggest-edits','reanchor-critique'].includes(action)){
+   const {project,role}=await projectAccess(db,id,user);
+   await rate(db,'studio-review:'+user.id,60);
+   return json(await revisionWorkflow(db,{project,user,role,operation:action,data:await boundedJson(request),
+    pageView:(page,project)=>db.get('SELECT * FROM site_visible_pages WHERE id=? AND project=?',String(page||''),project),
+    guard:`EXISTS(SELECT 1 FROM hosted_project_roles r JOIN projects p ON p.id=r.project LEFT JOIN community_spaces s ON s.id=p.space_id
+     WHERE r.project=? AND r.account=? AND r.role<>'reader' AND COALESCE(s.archived,0)=0)`,guardValues:[id,user.id],
+    notice:({type,page,suggestion,author,snapshot})=>activityStatement(db,{
+     kind:type==='proposal'?'edit-proposal':'edit-decision',actor:user.id,scope:id,target:page,detail:suggestion,
+     sql:type==='proposal'?'SELECT ? AS account WHERE EXISTS(SELECT 1 FROM studio_suggestions WHERE id=?)':
+      'SELECT ? AS account WHERE EXISTS(SELECT 1 FROM studio_page_versions WHERE id=?)',args:[author,snapshot||suggestion]
+    })
+   }));
   }
   if(post&&['draft','checkpoint','restore-draft','submit','review','critique','rate'].includes(action)){
    const {project,role}=await projectAccess(db,id,user);

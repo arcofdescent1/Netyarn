@@ -224,12 +224,14 @@ function sharedCritiques(project,page,threads=sharedCritiqueThreads(project)){
  const canCritique=!project.archived&&project.member&&project.role!=='reader';
  function critiqueForm(reply){
   return '<details><summary>'+(reply?'Reply':'Give critique')+'</summary><form data-shared-form="critique" data-project="'+project.id+'" data-page="'+page.id+'"'+
-   (reply?' data-parent-critique="'+reply.id+'"':'')+'>'+sharedAppearsAs()+area(reply?'Reply text':'Critique','body')+sharedButton(reply?'Post reply':'Post critique','message-square')+'</form></details>';
+   (reply?' data-parent-critique="'+reply.id+'"':'')+'>'+sharedAppearsAs()+area(reply?'Reply text':'Critique','body')+
+   (!reply?'<details><summary>Anchor to a passage</summary><input type="hidden" name="anchorVersion" value="'+page.version+'">'+
+    '<label>Exact wording on revision '+page.version+'<textarea name="anchorQuote" maxlength="4000"></textarea></label></details>':'')+sharedButton(reply?'Post reply':'Post critique','message-square')+'</form></details>';
  }
  function thread(parent,depth=0){
   return (threads.get(parent)||[]).map(critique=>'<article class="row shared-critique" id="shared-critique-'+esc(critique.id)+'" style="--critique-depth:'+Math.min(depth,4)+'">'+
    '<strong>'+sharedIdentity(critique.authorName,critique.authorHandle)+'</strong><p>'+esc(critique.body)+'</p>'+(canCritique?critiqueForm(critique):'')+
-   hostedSiteReport(project,page,critique)+'</article>'+
+   sharedReviewAnchor(critique,page,project)+hostedSiteReport(project,page,critique)+'</article>'+
    thread(critique.id,depth+1)).join('');
  }
  return thread(page.id)+(canCritique?critiqueForm():'');
@@ -265,7 +267,8 @@ function sharedStory(project){
    sharedManuscript(page,'shared')+
    '<div class="actions">'+(isWriter?sharedAction(sharedPath(project.id,'draft')+'/'+page.id,'Write continuation','plus'):'')+
   (!sharedStaging&&page.author!==sharedAccount.id?sharedAction(sharedPath(project.id,'report')+'/'+page.id,'Report page','flag'):'')+'</div>'+
-  hostedSiteReport(project,page)+sharedEditionRights(project,page)+sharedCritiques(project,page,threads)+'</article>'+
+  sharedRevisionControls(project,page)+hostedSiteReport(project,page)+sharedEditionRights(project,page)+
+   sharedCritiques(project,page,threads)+sharedSuggestionCards(project,page)+'</article>'+
    (byParent.get(page.id)||[]).map(child=>card(child,depth+1)).join('');
  }
  const starter=project.drafts.find(draft=>draft.parent===null&&!draft.revision_of);
@@ -844,6 +847,8 @@ async function sharedSubmit(form,submitter){
  const project=form.dataset.project, base='project/'+project+'/';
  if(form.dataset.page)values.page=form.dataset.page;
  if(form.dataset.parentCritique)values.parent=form.dataset.parentCritique;
+ if(operation==='critique'&&values.anchorQuote?.trim())values.anchor={version:Number(values.anchorVersion),quote:values.anchorQuote};
+ if(operation==='reanchor-critique')values.anchor={version:Number(values.version),quote:values.quote};
  if(form.dataset.invitation)values.id=form.dataset.invitation;
  if(operation==='review'||operation==='edition-permission')values.version=Number(form.dataset.version);
  if(operation==='edition-permission'&&values.decision==='grant')values.byline=form.elements.credit.selectedOptions[0]?.dataset.byline;

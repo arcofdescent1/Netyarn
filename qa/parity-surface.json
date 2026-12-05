@@ -13,9 +13,9 @@
       "W08": "Missing",
       "W09": "Partial",
       "W10": "Missing",
-      "W11": "Partial",
-      "W12": "Missing",
-      "W13": "Missing",
+      "W11": "Available",
+      "W12": "Available",
+      "W13": "Available",
       "W14": "Available",
       "W15": "Partial",
       "W16": "Partial",
@@ -25,8 +25,8 @@
       "W20": "Available",
       "W21": "Available",
       "W22": "Partial",
-      "W23": "Missing",
-      "W24": "Missing",
+      "W23": "Partial",
+      "W24": "Partial",
       "W25": "Partial",
       "W26": "Partial",
       "W27": "Available",
@@ -208,7 +208,7 @@
         "A05",
         "A07"
       ],
-      "sha256": "0a76fbab41143d97d8a0b601b1ae3d354f69bda489e8223cb94c495aed96119e",
+      "sha256": "d81d8bc8a91f25d49fd549369249f4ad914876d4ef2961b1689e3c0e1503969e",
       "screens": [],
       "controls": [],
       "fields": [],
@@ -604,6 +604,28 @@
       "handlers": [],
       "resources": []
     },
+    "cloudflare/migrations/0015_studio_review.sql": {
+      "workflows": [
+        "W11",
+        "W12",
+        "W13",
+        "W20"
+      ],
+      "sha256": "89ec67cb8a0dd63334e204d49a346ecb7a3e66e6187f6f40e730038634ef3a83",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": [
+        "studio_critique_anchors",
+        "studio_page_versions",
+        "studio_revision_bases",
+        "studio_suggestion_edits",
+        "studio_suggestions"
+      ]
+    },
     "cloudflare/production.mjs": {
       "workflows": [
         "A19",
@@ -632,7 +654,7 @@
         "W22",
         "A09"
       ],
-      "sha256": "20e34dd8d88d7ccfdd02e55a070a43daafa4131e7dad4447c70d53ccde5b3478",
+      "sha256": "dee18f8a083d0ea48999ca6d974c4353c7fae2fba12710ad2615ed43957c135a",
       "screens": [],
       "controls": [],
       "fields": [],
@@ -690,7 +712,7 @@
         "A20",
         "A21"
       ],
-      "sha256": "0f664a99cd146c1792e22cc84624a600a1cef3ac54cc1a2c79fe688c499de75c",
+      "sha256": "8ab448f0eac7516886f1559da7396844887df6e29e38b3bb3a64dd47492c10a0",
       "screens": [],
       "controls": [],
       "fields": [],
@@ -725,6 +747,8 @@
         "settings",
         "site-report",
         "studio-ai",
+        "studio-pdf",
+        "studio-speech",
         "support",
         "withdraw-email-invite"
       ],
@@ -739,7 +763,7 @@
         "A12",
         "A21"
       ],
-      "sha256": "71e2ab873f4a93c90321a59ce6abd4d0094e865fcd19e30034a48c53656402fd",
+      "sha256": "b1b9bcb3c5afaba591830fc9dc16f6dd78a7511921c24f7c81e609fabe1da023",
       "screens": [],
       "controls": [],
       "fields": [],
@@ -748,6 +772,43 @@
         "resume",
         "start",
         "status"
+      ],
+      "handlers": [],
+      "resources": []
+    },
+    "cloudflare/studio-media.mjs": {
+      "workflows": [
+        "W23",
+        "W24",
+        "A11",
+        "A13"
+      ],
+      "sha256": "6120adc54c64bbf83f64faee936150c6701e082b5589f54a21d75858da491261",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": []
+    },
+    "cloudflare/studio-review.mjs": {
+      "workflows": [
+        "W11",
+        "W12",
+        "W13",
+        "W20",
+        "A07"
+      ],
+      "sha256": "20f975722d482210df49935fd79bb1b8717b4f7a9e846310b253b6127930688a",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [
+        "publish-revision",
+        "reanchor-critique",
+        "suggest-edits"
       ],
       "handlers": [],
       "resources": []
@@ -1445,7 +1506,7 @@
         "A11",
         "A12"
       ],
-      "sha256": "13774f138b776748b7c3752a6c62ac2080b20ad19fcd4bc9e4660df9a4f0f70d",
+      "sha256": "835cc6b312b96ed766dacfd1ea781ff0ec099c9d8deeafb8693dc3db1505e39c",
       "screens": [],
       "controls": [
         "netyarn-ai-apply",
@@ -1456,6 +1517,7 @@
         "netyarn-ai-note-result",
         "netyarn-ai-pane",
         "netyarn-ai-pdf",
+        "netyarn-ai-remove-research",
         "netyarn-ai-save-bible",
         "netyarn-ai-search",
         "netyarn-ai-speak",
@@ -1830,7 +1892,7 @@
         "W31",
         "W40"
       ],
-      "sha256": "a0bed7b9309b897f35db3114a5a8d1627116cf91651fddfc46c4d5d88f00efff",
+      "sha256": "d73ac4a502be85fab50a88741f3db7055c0fc1b755747ffe49c01441248ac567",
       "screens": [
         "inbox",
         "project"
@@ -1877,7 +1939,7 @@
         "A13",
         "A14"
       ],
-      "sha256": "c3d556c6e728f8b75f94d073a9c74a0ed6d09a242daed5e726639a389018d1f9",
+      "sha256": "97ba4132d92b2b4e60a81261f274a5f765c2a9cb7a7761052612f1ee383857dc",
       "screens": [
         "draft",
         "edit-draft",
@@ -1935,7 +1997,7 @@
         "A10",
         "A19"
       ],
-      "sha256": "bff0d17e37bd0937ae5b54c8abf46ee1c609c00dc10aa3dffdc749aa31c49c01",
+      "sha256": "70362c64f22062606ebedf6c99d94807e16fdae9480100923e37ccf8c3d750df",
       "screens": [
         "#moderation",
         "#shared",
@@ -1992,6 +2054,8 @@
       ],
       "fields": [
         "action",
+        "anchorQuote",
+        "anchorVersion",
         "audience",
         "awaitApprovals",
         "body",
@@ -2047,6 +2111,7 @@
         "community-notifications",
         "connection",
         "connections",
+        "critique",
         "dismiss-suggestion",
         "edition-notifications",
         "edition-notifications/read",
@@ -2071,6 +2136,7 @@
         "rate",
         "reader-feedback",
         "reader-follow",
+        "reanchor-critique",
         "register",
         "remove-chat-avatar",
         "report",
@@ -2260,7 +2326,7 @@
         "A03",
         "A19"
       ],
-      "sha256": "b4df0212ba7d0f9ea0382fe203ee613158cb4ab0059a034dee6eaeb3f49c4f7e",
+      "sha256": "d8c86a83452518b9d755cc38d73abea60eb041daf54ed78888f1dc66bdf7b051",
       "screens": [
         "#shared/home",
         "#shared/me",
@@ -2409,7 +2475,7 @@
         "A11",
         "A13"
       ],
-      "sha256": "c0f2c73dd6fe0d742608ce8a0420194af78e79226f5d68dc0446a80553698508",
+      "sha256": "a331324d7c43f756ba5ab2c0b56840ee472e2938336e972322ebc7400401e8c6",
       "screens": [],
       "controls": [],
       "fields": [],
@@ -2418,7 +2484,9 @@
         "warmup · Quick warm-up",
         "words · Find a word"
       ],
-      "api": [],
+      "api": [
+        "api/shared/project/"
+      ],
       "handlers": [
         "beforetoggle",
         "change",
@@ -2438,18 +2506,32 @@
         "W13",
         "A13"
       ],
-      "sha256": "3e99cc8598212aaf68741d1efdf56b9ca0adcecda8ec99e8f47eb3baae962321",
+      "sha256": "ac157b83612ed3a1d99e2ab8c951366232e0de8a4c4cffa35550da6048e63450",
       "screens": [],
       "controls": [
         "critique-original",
         "critique-reanchor",
+        "open-shared-revision",
+        "propose-shared-edits",
+        "reanchor-critique",
+        "shared-edit-choice",
+        "shared-edit-clear",
         "studio-clear-decisions",
         "studio-edit-decision",
         "studio-find-tracked"
       ],
-      "fields": [],
+      "fields": [
+        "ai",
+        "critique",
+        "note",
+        "quote",
+        "replacement",
+        "version"
+      ],
       "catalogEntries": [],
-      "api": [],
+      "api": [
+        "project/"
+      ],
       "handlers": [],
       "resources": []
     },
@@ -2459,12 +2541,15 @@
         "W24",
         "A16"
       ],
-      "sha256": "e7bb0ed9af6d6863cc7f1107b7898d3e7e6b1d0a09c08a6f60f623a6ed5bc0e0",
+      "sha256": "6397aef5414d9ac349a87947bef1a5b151e91abed71c985bcfdabed5b0764265",
       "screens": [],
       "controls": [
         "speech-cancel",
+        "speech-discard-recovery",
+        "speech-download",
         "speech-insert-pending",
         "speech-record",
+        "speech-retry",
         "speech-toggle",
         "speech-transcript-insert",
         "speech-transcript-notes",
@@ -2478,8 +2563,8 @@
         "transcripts · Transcripts"
       ],
       "api": [
-        "api/speech/status",
-        "api/speech/transcribe",
+        "api/shared/project/",
+        "api/speech",
         "community",
         "community/"
       ],
@@ -2952,7 +3037,7 @@
         "A19",
         "A20"
       ],
-      "sha256": "8ab2e3c0676cbcd4fc95346b10018b1151831bd3664f7c4286c783f310b844d6",
+      "sha256": "737e8479d7fe5395a4fe5b3f22cef8204070b628df9beb0d208acf6d7c2a5849",
       "screens": [],
       "controls": [],
       "fields": [],
@@ -3121,7 +3206,7 @@
         "W22",
         "A13"
       ],
-      "sha256": "89635db377811d79b3ae7cd77a278686bef062501ab99c3a1bc39cca22f1c0db",
+      "sha256": "f898968161e91f182b11f1fc7ba317bc4abc3b6a831dbe23168a60d3174838d2",
       "screens": [],
       "controls": [],
       "fields": [],

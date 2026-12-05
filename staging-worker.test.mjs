@@ -17,14 +17,27 @@ for(const environment of ['staging','production'])test(environment+' registratio
      await env.DB.prepare('INSERT INTO test_mail (email, subject, body) VALUES (?,?,?)')
       .bind(message.to,message.subject,message.text).run();
     });
+    let interruptedOnce=false;
     export default {async fetch(request,env){
      if(new URL(request.url).pathname==='/test-flush'){
       await worker.scheduled({},env);return new Response('ok');
      }
-     return worker.fetch(request,{...env,AI:{async run(model,params){
+     return worker.fetch(request,{...env,AI:{async toMarkdown(files){
+      if(files.length!==1||files[0].blob.type!=='application/pdf')throw Error('Expected one PDF');
+      return [{format:'markdown',data:'A private library excerpt.'}];
+     },async run(model,params){
+      if(model==='@cf/openai/whisper-large-v3-turbo'){
+       if(!params.audio||params.task!=='transcribe')throw Error('Expected WAV audio');
+       return {text:'Read this passage.',segments:[{start:0,end:0.8,text:'Read this passage.'}]};
+      }
       if(params.messages[0].content.startsWith('Turn the writer'))return {choices:[{message:{content:'A draft for the composer.'}}]};
       await env.DB.prepare('INSERT INTO test_ai(model,params) VALUES (?,?)').bind(model,JSON.stringify(params)).run();
       const input=JSON.parse(params.messages[1].content);
+      if(input.currentDraftTitle==='Simulated provider outage')throw Error('Test provider outage');
+      if(Array.isArray(input)&&!interruptedOnce&&input.some(item=>item.text.includes('INTERRUPT CONTINUITY BATCH.'))){
+       interruptedOnce=true;
+       throw Error('Test interruption after the first batch');
+      }
       const content=params.response_format?JSON.stringify({findings:[
        {quote:input[0].text,note:'The accounts conflict.',source:'B1',sourceQuote:'Private test manuscript.'},
        {quote:'Invented draft text.',note:'Unsupported.',source:'B1',sourceQuote:'Private test manuscript.'},
@@ -41,6 +54,8 @@ for(const environment of ['staging','production'])test(environment+' registratio
    {type:'ESModule',path:'cloudflare/community.mjs',contents:await readFile(new URL('./cloudflare/community.mjs',import.meta.url),'utf8')},
    {type:'ESModule',path:'cloudflare/discovery.mjs',contents:await readFile(new URL('./cloudflare/discovery.mjs',import.meta.url),'utf8')},
    {type:'ESModule',path:'cloudflare/shared-studio.mjs',contents:await readFile(new URL('./cloudflare/shared-studio.mjs',import.meta.url),'utf8')},
+   {type:'ESModule',path:'cloudflare/studio-review.mjs',contents:await readFile(new URL('./cloudflare/studio-review.mjs',import.meta.url),'utf8')},
+   {type:'ESModule',path:'cloudflare/studio-media.mjs',contents:await readFile(new URL('./cloudflare/studio-media.mjs',import.meta.url),'utf8')},
    {type:'ESModule',path:'cloudflare/studio-ai.mjs',contents:await readFile(new URL('./cloudflare/studio-ai.mjs',import.meta.url),'utf8')},
    {type:'CommonJS',path:'shared-draft-fields.cjs',contents:await readFile(new URL('./shared-draft-fields.cjs',import.meta.url),'utf8')}
   ],
@@ -50,7 +65,7 @@ for(const environment of ['staging','production'])test(environment+' registratio
  }));
  t.after(()=>mf.dispose());
  const db=await mf.getD1Database('DB');
- for(const file of ['0001_staging.sql','0002_shared_studio.sql','0003_continuity_checkpoints.sql','0004_support_requests.sql','0005_support_alerts.sql','0006_terms_acceptances.sql','0007_site_admin.sql','0008_admin_enrollments.sql','0009_discovery.sql','0010_discovery_resume.sql','0011_hosted_communities.sql','0012_hosted_account_factors.sql','0013_hosted_inbox.sql','0014_review_notification_history.sql']){
+ for(const file of ['0001_staging.sql','0002_shared_studio.sql','0003_continuity_checkpoints.sql','0004_support_requests.sql','0005_support_alerts.sql','0006_terms_acceptances.sql','0007_site_admin.sql','0008_admin_enrollments.sql','0009_discovery.sql','0010_discovery_resume.sql','0011_hosted_communities.sql','0012_hosted_account_factors.sql','0013_hosted_inbox.sql','0014_review_notification_history.sql','0015_studio_review.sql']){
   if(file==='0011_hosted_communities.sql'){
    await db.batch([
     db.prepare("INSERT INTO accounts(id,handle,name,real_name,salt,password_hash) VALUES ('migration-account','migration-fixture','Existing Writer','Existing Private Name','fixture-salt','fixture-hash')"),
@@ -72,7 +87,7 @@ for(const environment of ['staging','production'])test(environment+' registratio
  }
  function client(){
   let cookie='';
-  return async(operation,data,status=200,origin=base)=>{
+  const request=async(operation,data,status=200,origin=base)=>{
    const response=await mf.dispatchFetch(base+'/api/shared/'+operation,{method:data===undefined?'GET':'POST',
     headers:{Cookie:cookie,...(data===undefined?{}:{Origin:origin,'Content-Type':'application/json'})},
     body:data===undefined?undefined:JSON.stringify(data)});
@@ -87,6 +102,13 @@ for(const environment of ['staging','production'])test(environment+' registratio
    assert.equal(response.status,status,operation+' '+JSON.stringify(payload));
    return payload;
   };
+  request.binary=async(operation,type,bytes,status=200)=>{
+   const response=await mf.dispatchFetch(base+'/api/shared/'+operation,{method:'POST',headers:{Cookie:cookie,Origin:base,'Content-Type':type},body:bytes});
+   const payload=await response.json();
+   assert.equal(response.status,status,operation+' '+JSON.stringify(payload));
+   return payload;
+  };
+  return request;
  }
  const owner=client(),reader=client(),visitor=client(),relogin=client();
  const help={topic:'privacy',email:'guest@example.test',url:base+'/#info/privacy',message:'I would like a copy of my account data.'};
@@ -319,7 +341,7 @@ for(const environment of ['staging','production'])test(environment+' registratio
  assert.equal((await db.prepare('SELECT COUNT(*) AS count FROM test_ai').first()).count,0);
  const ai=await relogin(route+'/studio-ai',aiRequest);
  assert.equal(ai.message.content,'A test suggestion.');
- assert.deepEqual(ai.sources,[{ref:'B1',title:'Opening'}]);
+ assert.deepEqual(ai.sources,[{ref:'B1',title:'Opening',text:'Private test manuscript.'}]);
  await relogin(route+'/studio-ai',{...aiRequest,includeBranch:false});
  const editorial={draftId:draft.id,draft:'Original body',editorialMode:'continuity',stream:true,continuityAction:'start'};
  await owner(route+'/studio-ai',editorial,404);
@@ -350,9 +372,9 @@ for(const environment of ['staging','production'])test(environment+' registratio
  assert.equal(calls[0].model,'@cf/qwen/qwen3.8-27b');
  assert.equal(requestWithBranch.store,false);
  assert.equal(sent.draftExcerpt,'Unsaved draft excerpt.');
- assert.equal(sent.branch[0].excerpt,'Private test manuscript.');
+ assert.equal(sent.sources[0].text,'Private test manuscript.');
  assert.doesNotMatch(calls[0].params,/Private notes|Cut line|Original body/);
- assert.equal(JSON.parse(JSON.parse(calls[1].params).messages[1].content).branch,undefined);
+ assert.equal(JSON.parse(JSON.parse(calls[1].params).messages[1].content).sources,undefined);
  const checkRequest=JSON.parse(calls[2].params);
  assert.equal(checkRequest.response_format.type,'json_object');
  assert.deepEqual(JSON.parse(checkRequest.messages[1].content),[
@@ -456,4 +478,70 @@ for(const environment of ['staging','production'])test(environment+' registratio
  const blankDraft=await owner('project/'+blank.id+'/draft',{id:blank.draftId,version:1,title:'First page',body:'An opening.'});
  await owner('project/'+blank.id+'/submit',{id:blank.draftId,version:blankDraft.version});
  assert.equal((await owner('project/'+blank.id)).project.pages[0].status,'published');
+
+ const wave=Buffer.alloc(32044);
+ wave.write('RIFF',0);wave.writeUInt32LE(wave.length-8,4);wave.write('WAVEfmt ',8);
+ wave.writeUInt32LE(16,16);wave.writeUInt16LE(1,20);wave.writeUInt16LE(1,22);wave.writeUInt32LE(16000,24);
+ wave.writeUInt32LE(32000,28);wave.writeUInt16LE(2,32);wave.writeUInt16LE(16,34);wave.write('data',36);wave.writeUInt32LE(wave.length-44,40);
+ assert.equal((await owner(route+'/studio-speech')).ready,true);
+ assert.deepEqual((await owner.binary(route+'/studio-speech','audio/wav',wave)).segments,[{start:0,end:0.8,text:'Read this passage.'}]);
+ await owner.binary(route+'/studio-speech','audio/wav',Buffer.from('not audio'),400);
+ await visitor.binary(route+'/studio-speech','audio/wav',wave,401);
+ const document=await owner.binary(route+'/studio-pdf','application/pdf',Buffer.from('%PDF-1.4\nFixture\n%%EOF'));
+ assert.equal(document.pages[0].text,'A private library excerpt.');
+ const firstQuote='Private test manuscript.';
+ const anchor=await relogin(route+'/critique',{page:parent,body:'Keep the opening voice.',anchor:{version:1,quote:firstQuote}});
+ const proposed=await relogin(route+'/suggest-edits',{page:parent,note:'Try both edits independently.',ai:true,edits:[
+  {version:1,quote:'Private test',replacement:'Public working'},{version:1,quote:'manuscript.',replacement:'chapter.'}
+ ]});
+ await relogin(route+'/open-revision',{page:parent},403);
+ const proposalAlert=(await owner('activity-notices')).items.find(item=>item.kind==='edit-proposal');
+ assert.equal(proposalAlert.href,'#shared/project/'+id+'/revision-note/'+parent+'/'+proposed.id);
+ const rev=await owner(route+'/open-revision',{page:parent});
+ const staged=await owner(route+'/draft',{id:rev.id,version:1,title:'Opening',body:'Public working manuscript.',scraps:['A discarded line.'],
+  aiResearch:[{title:'Lighthouse research',pages:[{page:2,text:'A fresnel lens focuses the beam.'}]}],aiVoiceSample:'Soft rain tapped the window.',
+  reviewDecisions:[{id:proposed.id,index:0,decision:'accept'},{id:proposed.id,index:1,decision:'reject'}],checkpointLabel:'Pending edit stage'});
+ const researched=await owner(route+'/studio-ai',{task:'vault',title:'Opening',brief:'What focuses the beam?',draft:'Public working manuscript.',
+  draftId:rev.id,includeBranch:false,includeResearch:true,includeVoice:true});
+ assert.ok(researched.sources.some(item=>item.title==='Lighthouse research · p. 2'&&item.text.includes('fresnel lens')));
+ await owner(route+'/studio-ai',{task:'summary',title:'Simulated provider outage',draft:'A private revision draft.',
+  draftId:rev.id,includeBranch:false},503);
+ const recovered=await owner(route+'/draft',{id:rev.id,version:staged.version,title:'Opening',body:'Public working manuscript.'});
+ const revision=await owner(route+'/publish-revision',{id:rev.id,version:recovered.version});
+ assert.equal(revision.version,2);
+ const detail=(await relogin(route)).project;
+ assert.equal(detail.pages.find(item=>item.id===parent).body,'Public working manuscript.');
+ assert.equal(detail.pages.find(item=>item.id===parent).aiInserted,true);
+ assert.deepEqual(detail.suggestions.find(item=>item.id===proposed.id).edits.map(edit=>edit.decision),['accept','reject']);
+ assert.equal(detail.critiques.find(item=>item.id===anchor.id).anchor.quote,firstQuote);
+ await owner(route+'/reanchor-critique',{page:parent,critique:anchor.id,anchor:{version:2,quote:'Public working manuscript.'}});
+ assert.equal((await relogin(route)).project.critiques.find(item=>item.id===anchor.id).reanchor.version,2);
+ await relogin(route+'/suggest-edits',{page:parent,ai:false,edits:[{version:1,quote:firstQuote,replacement:'old'}]},409);
+ const change=(await relogin('activity-notices')).items.find(item=>item.kind==='edit-decision');
+ assert.ok(change.href.endsWith('/suggestion~'+proposed.id));
+ const longProject=(await owner('projects',{...seed,title:'Long branch continuity proof'},201)).id;
+ const longRoute='project/'+longProject;
+ let source=(await owner(longRoute)).project.pages[0].id;
+ for(let i=0;i<4;i++){
+  const page=crypto.randomUUID(),body=(i===1?'INTERRUPT CONTINUITY BATCH. ':'')+'Line of branch context. '.repeat(2150);
+  await db.prepare("INSERT INTO pages(id,project,author,parent,title,body,created,status) VALUES (?,?,?,?,?,?,?,'published')")
+   .bind(page,longProject,signup.account.id,source,'Long ancestor '+i,body,Date.now()).run();
+  source=page;
+ }
+ const branchDraft=await owner(longRoute+'/draft',{parent:source,title:'Long draft',body:'A passage to review.'});
+ const proof={draftId:branchDraft.id,draft:'A passage to review.',editorialMode:'continuity',stream:true};
+ const interrupted=await owner(longRoute+'/studio-ai',{...proof,continuityAction:'start'});
+ assert.ok(interrupted[0].total>=3);
+ assert.equal(interrupted[1].completed,1);
+ assert.equal(interrupted[1].sources[0].quote,'Private test manuscript.');
+ assert.equal(interrupted.at(-1).type,'error');
+ const newSession=client();
+ await newSession('login',{handle:'owner',password});
+ const reloadCheckpoint=(await newSession(longRoute+'/studio-ai',{...proof,continuityAction:'status'})).checkpoint;
+ assert.equal(reloadCheckpoint.completed,1);
+ assert.equal(reloadCheckpoint.batches[0].sources[0].quote,'Private test manuscript.');
+ const finished=await newSession(longRoute+'/studio-ai',{...proof,continuityAction:'resume',checkpointId:reloadCheckpoint.id});
+ assert.equal(finished.at(-1).completed,reloadCheckpoint.total);
+
+
 });

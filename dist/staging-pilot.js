@@ -112,6 +112,15 @@ async function renderStaging(view,current,section,id,tab,item,revision){
    html=sharedCreate(spaces.filter(space=>space.member&&!space.archived&&space.kind!=='Forum'),true);
   }
   else if(section==='project'){
+   if(tab==='revision-note'){
+    const {project:reference}=await sharedRequest('project/'+encodeURIComponent(id));
+    if(!reference.suggestions.some(note=>note.id===revision&&note.page===item))throw Error('This suggested edit is unavailable.');
+    const {id:draft}=await sharedRequest('project/'+id+'/open-revision',{page:item});
+    if(current!==sharedRenderId)return;
+    sharedStudioReviewTarget={draft,suggestion:revision};
+    location.hash=sharedPath(id,'edit-draft')+'/'+draft;
+    return;
+   }
    project=(await sharedRequest('project/'+encodeURIComponent(id))).project;
    if(current!==sharedRenderId)return;
    if(tab==='email'){
@@ -142,8 +151,9 @@ async function renderStaging(view,current,section,id,tab,item,revision){
    mountSharedStoryMap();
    if(item){
     const critique=revision?.startsWith('critique~')?revision.slice(9):'';
-    selectSharedMapPage(item,revision==='review'||critique?'review':'read');
-    if(critique)focusHostedTarget('shared-critique-'+critique);
+    const suggestion=revision?.startsWith('suggestion~')?revision.slice(11):'';
+    selectSharedMapPage(item,revision==='review'||critique||suggestion?'review':'read');
+    if(critique||suggestion)focusHostedTarget(critique?'shared-critique-'+critique:'shared-suggestion-'+suggestion);
    }
   }
   if(project&&['draft','edit-draft','revise'].includes(tab)&&!startSharedStudio(project,tab,item)){

@@ -1,8 +1,9 @@
 'use strict';
 
-const sharedStudioFields=['title','body','subtitle','teaser','notes','stage','image','alt','aiUsed','aiInserted','scraps','aiResearch','aiVoiceSample','aiBible','transcripts'];
+let sharedStudioReviewTarget=null;
+const sharedStudioFields=['title','body','subtitle','teaser','notes','stage','image','alt','aiUsed','aiInserted','scraps','aiResearch','aiVoiceSample','aiBible','transcripts','reviewDecisions'];
 function sharedStudioPayload(draft){
- return Object.fromEntries(sharedStudioFields.map(key=>[key,draft[key]??(['scraps','aiResearch','transcripts'].includes(key)?[]:['aiUsed','aiInserted'].includes(key)?false:'')]));
+ return Object.fromEntries(sharedStudioFields.map(key=>[key,draft[key]??(['scraps','aiResearch','transcripts','reviewDecisions'].includes(key)?[]:['aiUsed','aiInserted'].includes(key)?false:'')]));
 }
 function startSharedStudio(project,section,id){
  if(studioDialog.open)return true;
@@ -12,8 +13,9 @@ function startSharedStudio(project,section,id){
  if(project.archived||!sharedAccount)return false;
  const existing=project.drafts.find(d=>section==='edit-draft'?d.id===id:section==='revise'?d.revision_of===id:d.parent===id&&!d.revision_of);
  const targetId=existing?.revision_of||(section==='revise'?id:null);
- const target=targetId&&project.pages.find(p=>p.id===targetId&&p.author===sharedAccount.id&&p.status==='revision'&&!p.hidden);
+ const target=targetId&&project.pages.find(p=>p.id===targetId&&p.author===sharedAccount.id&&['revision','published'].includes(p.status)&&!p.hidden);
  const parentId=existing?.parent||(target?.parent)||(section==='draft'?id:null);
+ const editingPublished=Boolean(existing&&target?.status==='published');
  const starter=!!existing&&!existing.parent&&!existing.revision_of&&project.role==='owner';
  const writer=['owner','steward','contributor'].includes(project.role);
  if((section==='edit-draft'&&!existing)||(targetId&&!target)||(!starter&&!target&&!writer))return false;
@@ -25,16 +27,22 @@ function startSharedStudio(project,section,id){
   path.push({...page,t:page.title,a:page.authorName,revision:page.version,markup:'manuscript'});
   parent=page.parent;
  }
- if(!starter&&!path.length)return false;
+ if(!starter&&!editingPublished&&!path.length)return false;
  const draft={...sharedStudioPayload(existing||target||{}),versions:[]};
  studioSession={
-  shared:{project,account:sharedAccount.id,parent:parentId,revisionOf:target?.id,reference:target?.id||parentId,starter,path:path.reverse(),
+  shared:{project,account:sharedAccount.id,parent:parentId,revisionOf:target?.id,reference:target?.id||parentId,starter,editingPublished,path:path.reverse(),
    id:existing?.id,version:existing?.version||0,checkpoints:existing?.checkpoints||[],queue:Promise.resolve(),href:location.hash,fromMap,
    saved:JSON.stringify(sharedStudioPayload(draft))},
   projectKey:project.id,id:existing?.id||target?.id||parentId,mode:starter?'edit':target?'revise':'continue',
   shareContext:true,draft,trigger:document.activeElement,saveState:existing?'Saved to your account':'Shared draft · unsaved'
  };
  launchStudio();
+ if(sharedStudioReviewTarget&&sharedStudioReviewTarget.draft===existing?.id){
+  const target=sharedStudioReviewTarget;
+  sharedStudioReviewTarget=null;
+  setStudioTab('feedback');
+  focusHostedTarget('shared-suggestion-'+target.suggestion);
+ }
  return true;
 }
 
@@ -118,7 +126,7 @@ function finishSharedStudio(session){
  if(location.hash===session.shared.href){
   const remote=session.shared;
   if(remote.fromMap)sharedMapFocus=true;
-  location.hash=sharedPath(remote.project.id,remote.starter||remote.fromMap?'story':'drafts');
+  location.hash=sharedPath(remote.project.id,remote.starter||remote.editingPublished||remote.fromMap?'story':'drafts');
  }
 }
 function sharedStudioContext(){
@@ -159,8 +167,8 @@ function sharedStudioFeedback(){
  const critiques=s.shared.project.critiques.filter(critique=>critique.page===target?.id);
  return '<h3>Project critique</h3>'+
   (target?.note?'<p class="note">'+esc(target.note)+'</p>':'')+
-  (critiques.length?critiques.map(critique=>'<div class="row"><strong>'+sharedIdentity(critique.authorName,critique.authorHandle)+'</strong><p>'+esc(critique.body)+'</p></div>').join(''):
-   '<p class="muted">No critiques on this page yet.</p>');
+  (critiques.length?critiques.map(critique=>'<div class="row"><strong>'+sharedIdentity(critique.authorName,critique.authorHandle)+'</strong><p>'+esc(critique.body)+'</p>'+sharedReviewAnchor(critique,target,s.shared.project)+'</div>').join(''):
+   '<p class="muted">No critiques on this page yet.</p>')+(target?sharedSuggestionCards(s.shared.project,target,true):'');
 }
 function sharedStudioAiContext(){
  const {project,path}=studioSession.shared;
@@ -235,21 +243,22 @@ function sharedStudioAiDisclosure(){
   draft.aiUsed?'AI assistance will be declared on the published page.':'';
 }
 async function submitSharedStudio(){
+ if(typeof speechMayClose==='function'&&!speechMayClose())return;
  const s=studioSession,remote=s.shared;
  syncStudioDraft();
  if(!s.draft.title.trim()||!s.draft.body.trim())return notify('Add a title and some text first.');
- modal(remote.starter?'Publish first page':'Review submission','<p><strong>'+esc(s.draft.title)+'</strong> · '+studioWords(s.draft.body)+' words</p>'+sharedAppearsAs()+
+ modal(remote.editingPublished?'Publish page revision':remote.starter?'Publish first page':'Review submission','<p><strong>'+esc(s.draft.title)+'</strong> · '+studioWords(s.draft.body)+' words</p>'+sharedAppearsAs()+
   '<p data-editorial-disclosure>'+esc(sharedStudioAiDisclosure())+'</p>'+editorialControls(),
-  remote.starter?'Publish first page':'Submit for review',async()=>{
+  remote.editingPublished?'Publish revision':remote.starter?'Publish first page':'Submit for review',async()=>{
    if(studioSession!==s)throw Error('This Studio has closed.');
    await saveSharedStudio(s);
    try{
     await queueSharedStudio(s,()=>{
      if(sharedStudioDirty(s))throw Error('The draft changed while reviewing. Save and review it again.');
-     return sharedRequest('project/'+remote.project.id+'/submit',{id:remote.id,version:remote.version});
+     return sharedRequest('project/'+remote.project.id+(remote.editingPublished?'/publish-revision':'/submit'),{id:remote.id,version:remote.version});
     });
    }catch(error){await flagSharedStudioError(s,error);throw error;}
-   notify(remote.starter?'First page published.':'Page submitted for review.');
+   notify(remote.editingPublished?'Page revision published.':remote.starter?'First page published.':'Page submitted for review.');
    studioDialog.close();
   });
  refreshEditorialChecks();

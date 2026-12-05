@@ -37,6 +37,7 @@ function sharedMapDetail(context,page,mode){
    (project.member&&!project.archived?'<form data-shared-form="rate" data-project="'+project.id+'" data-page="'+page.id+'">'+
     list('Your rating','stars',['1','2','3','4','5'],String(page.rating.mine||5))+sharedButton('Save rating','star')+'</form>':'')+'</div>'+
    '<div class="row"><h3>Critiques</h3>'+sharedCritiques(project,page)+(project.critiques.some(item=>item.page===page.id)?'':'<p class="muted">No critiques yet.</p>')+'</div>'+
+   sharedRevisionControls(project,page)+sharedSuggestionCards(project,page)+
    (!sharedStaging&&page.author!==sharedAccount.id?'<details class="row"><summary>Report this page</summary><form data-shared-form="report" data-project="'+project.id+'" data-page="'+page.id+'" data-keep-map>'+
     area('Reason','reason')+sharedButton('Send report','flag')+'</form></details>':'')+
    (pending.length&&!project.archived?'<div class="row"><h3>Awaiting review</h3>'+pending.map(item=>
@@ -51,7 +52,7 @@ function sharedMapDetail(context,page,mode){
    (next.length>mapColumns?'<small>Use the continuation range on the map to browse the rest.</small>':'')+
    (!next.length?'<p class="muted">No published continuations yet.</p>':'')+'</div>';
  }else{
-  content=sharedManuscript(page,'shared-map')+sharedEditionRights(project,page)+hostedSiteReport(project,page);
+  content=sharedManuscript(page,'shared-map')+sharedRevisionControls(project,page)+sharedEditionRights(project,page)+hostedSiteReport(project,page);
  }
  return '<aside class="panel map-detail" id="page-detail" tabindex="-1">'+
   '<div class="map-panel-heading"><small>SELECTED PAGE</small><h3>'+esc(page.t)+'</h3><p class="muted">'+esc(page.a)+' · Revision '+page.version+'</p></div>'+
