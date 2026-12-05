@@ -25,6 +25,10 @@ async function testSite(environment,origin){
   get('/api/shared/community',401),
   get('/api/shared/community/forum',401),
   get('/api/shared/community-notifications',401),
+  get('/api/shared/activity-notices',401),
+  get('/api/shared/chat-inbox',401),
+  get('/api/shared/chat-unread',401),
+  get('/api/shared/email-preferences',401),
   get('/api/shared/admin',401),
   get('/api/shared/projects',401)
  ]);

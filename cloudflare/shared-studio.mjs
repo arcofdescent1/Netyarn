@@ -1,3 +1,4 @@
+import {activityStatement} from './activity.mjs';
 import fields from '../shared-draft-fields.cjs';
 const {draftMetadata,draftText}=fields;
 const fault=(status,message)=>Object.assign(new Error(message),{status});
@@ -119,7 +120,10 @@ export function hostedProjectStudio(db){
    WHERE id=? AND EXISTS (SELECT 1 FROM drafts WHERE id=? AND submitted_for=?)`,draft.title,draft.body,JSON.stringify(safe),page,draft.id,nonce):
    db.stmt(`INSERT INTO pages(id,project,author,parent,title,body,created,status,metadata)
     SELECT ?,project,owner,parent,title,body,?,?,? FROM drafts WHERE id=? AND submitted_for=?`,page,now,context.starter?'published':'pending',JSON.stringify(safe),draft.id,nonce);
-  const [claimed]=await db.batch([claim,submitPage,db.stmt('DELETE FROM drafts WHERE id=? AND submitted_for=?',draft.id,nonce)]);
+  const activity=context.starter?null:activityStatement(db,{kind:'review-request',actor:user.id,scope:project.id,target:page,
+   sql:`SELECT r.account FROM hosted_project_roles r WHERE r.project=? AND r.role IN ('owner','steward')
+    AND EXISTS(SELECT 1 FROM drafts WHERE id=? AND submitted_for=?)`,args:[project.id,draft.id,nonce]});
+  const [claimed]=await db.batch([claim,submitPage,...(activity?[activity]:[]),db.stmt('DELETE FROM drafts WHERE id=? AND submitted_for=?',draft.id,nonce)]);
   if(!claimed.meta.changes)throw fault(409,'The draft or its permissions changed. Reload before submitting.');
   return {ok:true,page};
  }
@@ -130,8 +134,21 @@ export function hostedProjectStudio(db){
   const note=draftText(data.note??'','review note',3000).trim();
   if(decision!=='published'&&!note)throw fault(400,'Add a review note for the writer.');
   const guard=accessClause(project.id,user.id,staff);
-  const result=await db.run(`UPDATE pages SET status=?,note=? WHERE project=? AND id=? AND parent IS NOT NULL
-   AND status='pending' AND version=? AND ${guard.query}`,decision,note,project.id,requireId(data.page),data.version??null,...guard.values);
+  const page=requireId(data.page);
+  const write=db.stmt(`UPDATE pages SET status=?,note=? WHERE project=? AND id=? AND parent IS NOT NULL
+   AND status='pending' AND version=? AND ${guard.query}`,decision,note,project.id,page,data.version??null,...guard.values);
+  const event=uuid();
+  const record=db.stmt('INSERT INTO hosted_review_events(id,page,project,decision,created,note,version) SELECT ?,?,?,?,?,?,? WHERE changes()=1',
+   event,page,project.id,decision,Date.now(),note,data.version??null);
+  const outcome=activityStatement(db,{kind:'review-decision',actor:user.id,scope:project.id,target:page,detail:event,
+   sql:'SELECT author AS account FROM pages WHERE id=? AND EXISTS(SELECT 1 FROM hosted_review_events WHERE id=?)',args:[page,event]});
+  const followers=activityStatement(db,{kind:'published',actor:user.id,scope:project.id,target:page,detail:event,
+   sql:`SELECT r.account FROM hosted_project_roles r WHERE r.project=? AND r.account<>(SELECT author FROM pages WHERE id=?)
+    AND EXISTS(SELECT 1 FROM hosted_review_events WHERE id=?)
+    UNION SELECT f.account FROM project_follows f JOIN projects p ON p.id=f.project WHERE f.project=? AND p.audience='Public'
+     AND f.account<>(SELECT author FROM pages WHERE id=?) AND EXISTS(SELECT 1 FROM hosted_review_events WHERE id=?)`,
+   args:[project.id,page,event,project.id,page,event]});
+  const [result]=await db.batch([write,record,outcome,...(decision==='published'?[followers]:[])]);
   if(!result.meta.changes)throw fault(409,'This submission changed. Reload the review queue.');
   return {ok:true};
  }
@@ -144,10 +161,15 @@ export function hostedProjectStudio(db){
   const body=draftText(data.body,'critique',5000).trim();
   if(!body)throw fault(400,'Write a critique before posting.');
   const guard=accessClause(project.id,user.id,page.status==='pending'?staff:reviewers);
-  const result=await db.run(`INSERT INTO project_critiques SELECT ?,?,?,?,?,?,? WHERE ${guard.query}
-   AND EXISTS (SELECT 1 FROM site_visible_pages WHERE id=? AND status=?)`,uuid(),project.id,page.id,user.id,parent,body,Date.now(),...guard.values,page.id,page.status);
+  const critiqueId=uuid();
+  const write=db.stmt(`INSERT INTO project_critiques SELECT ?,?,?,?,?,?,? WHERE ${guard.query}
+   AND EXISTS (SELECT 1 FROM site_visible_pages WHERE id=? AND status=?)`,critiqueId,project.id,page.id,user.id,parent,body,Date.now(),...guard.values,page.id,page.status);
+  const activity=activityStatement(db,{kind:parent?'critique-reply':'critique',actor:user.id,scope:project.id,target:page.id,detail:critiqueId,
+   sql:parent?`SELECT p.author AS account FROM project_critiques p WHERE p.id=? AND EXISTS(SELECT 1 FROM project_critiques WHERE id=?)`:
+    `SELECT author AS account FROM pages WHERE id=? AND EXISTS(SELECT 1 FROM project_critiques WHERE id=?)`,args:[parent||page.id,critiqueId]});
+  const [result]=await db.batch([write,activity]);
   if(!result.meta.changes)throw fault(409,'The page or permissions changed.');
-  return {ok:true};
+  return {ok:true,id:critiqueId};
  }
  async function ratePage(project,user,role,data){
   requireRole(role,[...reviewers,'reader']);

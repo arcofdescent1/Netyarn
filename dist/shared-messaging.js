@@ -106,6 +106,9 @@ function messengerMessages(thread){
     lucideIcon('message-square')+'</button>':'')+'</header>'+
    (message.reply?'<blockquote><strong>'+esc(message.reply.author)+'</strong> '+esc(message.reply.text)+'</blockquote>':'')+
    '<p>'+esc(message.body)+'</p>'+
+   (sharedStaging&&!mine?'<details class="site-report"><summary>'+iconLabel('flag','Report message')+'</summary>'+
+    '<form data-shared-form="chat-report" data-chat-kind="'+esc(thread.kind)+'" data-chat-key="'+esc(thread.key)+'" data-message="'+esc(message.id)+'">'+
+    '<label>Reason<textarea name="reason" required maxlength="2000"></textarea></label>'+sharedButton('Send report','flag')+'<p role="status" data-chat-report-result></p></form></details>':'')+
    (message.project_link?sharedAction(sharedPath(message.project_link),'Open project','book-open'):'')+'</div></article>';
  }).join('');
 }
@@ -161,7 +164,7 @@ async function refreshMessenger(data=messenger){
   if(thread&&thread.archived!==data.thread.archived){
    if(data.quick)void openQuickMessenger(thread.kind,thread.key);else render();return;
   }
-  if(thread&&thread.messages.at(-1)?.seq!==data.thread.messages.at(-1)?.seq){
+  if(thread&&JSON.stringify(thread.messages)!==JSON.stringify(data.thread.messages.slice(-thread.messages.length))){
    const old=data.thread.messages,earlier=old.filter(item=>item.seq<(thread.messages[0]?.seq??0));
    const history=data.view.querySelector('[data-chat-history]');
    const bottom=history.scrollHeight-history.scrollTop-history.clientHeight<85;
@@ -235,18 +238,24 @@ async function messengerWritingHelp(data,button){
  const result=form.querySelector('[data-chat-ai-result]');
  if(data.sending)return;
  if(!original.trim()){result.textContent='Write a rough message or a short brief first.';return;}
- if(!hasLocalBridge()){result.textContent='Open the local Netyarn preview to use NetyarnAI.';return;}
+ if(!hasLocalBridge()&&!(sharedStaging&&hostedStudioAiEnabled)){result.textContent='NetyarnAI is temporarily unavailable.';return;}
  button.disabled=true;
  const request=new AbortController();data.ai=request;
- result.textContent='Drafting locally from the text you entered…';
+ result.textContent='Drafting from the text you entered…';
  try{
-  const response=await fetch(qwenApi+'/chat',{method:'POST',headers:{'Content-Type':'application/json'},signal:request.signal,
+  let text;
+  if(sharedStaging){
+   ({text}=await sharedRequest('chat-ai',{text:original}));
+  }else{
+   const response=await fetch(qwenApi+'/chat',{method:'POST',headers:{'Content-Type':'application/json'},signal:request.signal,
    body:JSON.stringify({model:state.studioPrefs.model,messages:[
     {role:'system',content:'Turn the user’s draft or brief into one clear, friendly chat message. Preserve their intent and do not add unsupported claims. Return only the proposed message.'},
     {role:'user',content:original}
    ]})});
-  const output=await response.json(),text=output.message?.content;
-  if(!response.ok||typeof text!=='string'||!text.trim()||text.length>5000)throw Error(output.error||'NetyarnAI did not return a usable draft.');
+   const output=await response.json();text=output.message?.content;
+   if(!response.ok)throw Error(output.error||'NetyarnAI did not return a usable draft.');
+  }
+  if(typeof text!=='string'||!text.trim()||text.length>5000)throw Error('NetyarnAI did not return a usable draft.');
   if(!form.isConnected||request.signal.aborted)return;
   if(box.value!==original){result.textContent='Your message changed. Ask again to draft from the current text.';return;}
   data.aiDraft={original,text};

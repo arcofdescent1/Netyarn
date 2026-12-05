@@ -14,16 +14,16 @@ function bridgeDismiss(kind,id){
 function sharedHome(data){
  const reason=(label,item)=>'<p class="muted">'+label+' '+item.matches.slice(0,3).map(esc).join(', ')+'</p>';
  const cards=data.projects.map(item=>'<article class="panel"><small>'+iconLabel('book-open',esc(item.kind))+'</small><h3>'+esc(item.title)+'</h3>'+
-  reason('Matches your interests in',item)+'<p>'+esc(item.summary)+'</p><div class="actions">'+sharedAction(sharedPath(item.id),'Open project','book-open')+
+  reason('Matches your interests in',item)+'<p>'+esc(item.summary)+'</p><div class="actions">'+sharedAction(sharedStaging?publicStoryHref(item.id):sharedPath(item.id),'Open project','book-open')+
   bridgeDismiss('project',item.id)+'</div></article>').concat(data.people.map(item=>
   '<article class="panel"><small>'+iconLabel('users','Open to connections')+'</small><h3>'+sharedIdentity(item.name,item.handle)+'</h3>'+
   reason('Shared interests',item)+'<div class="actions">'+bridgeConnect(item.handle)+bridgeDismiss('person',item.id)+'</div></article>'));
- return sharedShell('Home','',
-  '<div class="actions">'+sharedAction('#shared','My workshop','git-fork')+sharedAction('#shared/new','New project','plus')+
-  sharedAction('#shared/connections','Connections','users')+'</div>'+
-  '<section class="bridge-suggestions"><div class="panel-head"><h2>Suggested for you</h2>'+sharedAction('#shared/profile','Discovery settings','sliders-horizontal')+'</div>'+
+ const suggestions='<section class="bridge-suggestions"><div class="panel-head"><h2>Suggested for you</h2>'+
+  sharedAction('#shared/connections','Connections','users')+sharedAction('#shared/profile','Discovery settings','sliders-horizontal')+'</div>'+
   (cards.length?'<div class="shared-cards">'+cards.join('')+'</div>':
-   '<p class="muted">'+(data.enabled?'Suggestions appear when public projects or people match your profile tags.':'Home suggestions are off.')+'</p>')+'</section>');
+   '<p class="muted">'+(data.enabled?'Suggestions appear when public projects or people match your profile tags.':'Home suggestions are off.')+'</p>')+'</section>';
+ return sharedStaging?suggestions:sharedShell('Home','',
+  '<div class="actions">'+sharedAction('#shared','My workshop','git-fork')+sharedAction('#shared/new','New project','plus')+'</div>'+suggestions);
 }
 function sharedConnections(data){
  const controls=(connection,action,label)=>bridgeForm('connection','<input type="hidden" name="id" value="'+esc(connection.id)+'">'+

@@ -1,7 +1,7 @@
 'use strict';
 
 const adminDecisionLabels={resolve:'Mark resolved',reopen:'Reopen',dismiss:'Dismiss report',hide:'Hide reported content',restore:'Restore reported content'};
-const adminKindLabels={page:'Story page',image:'Illustration',critique:'Critique',account:'Account help',privacy:'Privacy',safety:'Safety',copyright:'Copyright',accessibility:'Accessibility',feedback:'Feedback'};
+const adminKindLabels={message:'Chat message',page:'Story page',image:'Illustration',critique:'Critique',account:'Account help',privacy:'Privacy',safety:'Safety',copyright:'Copyright',accessibility:'Accessibility',feedback:'Feedback'};
 const adminFilter={category:'all',state:'open'};
 const adminDate=timestamp=>new Date(timestamp).toLocaleString();
 const adminHref=(category,id)=>'#shared/admin'+(id?'/'+category+'/'+id:'');
@@ -28,7 +28,7 @@ function adminItemView(category,{item,events}){
  return sharedShell(adminKindLabels[item.kind]||'Admin request','',
   sharedAction(adminHref(),'Back to admin inbox','chevron-left')+
   '<div class="admin-item"><article class="panel"><p class="report-meta">'+(open?'Open':'Closed')+' · '+esc(adminDate(item.received))+'</p>'+
-  '<h2>'+esc(support?'Message from '+item.sender:item.project_title+' · '+item.page_title)+'</h2>'+
+  '<h2>'+esc(support?'Message from '+item.sender:item.kind==='message'?'Reported chat message':item.project_title+' · '+item.page_title)+'</h2>'+
   '<p class="admin-message-body">'+esc(support?item.message:item.reason)+'</p>'+
   (allowedUrl?'<p><a href="'+esc(item.url)+'" rel="noopener noreferrer" target="_blank">'+iconLabel('external-link','Open reported link')+'</a></p>':'')+
   (!support?'<details><summary>Review reported content</summary><p class="muted">By '+esc(item.author_name)+' (@'+esc(item.author_handle)+') · Reported by @'+esc(item.sender)+'</p>'+

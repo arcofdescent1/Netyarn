@@ -42,13 +42,13 @@
       "W37": "Missing",
       "W38": "Missing",
       "W39": "Partial",
-      "W40": "Missing",
+      "W40": "Available",
       "A01": "Available",
       "A02": "Partial",
       "A03": "Available",
       "A04": "Partial",
-      "A05": "Partial",
-      "A06": "Missing",
+      "A05": "Available",
+      "A06": "Available",
       "A07": "Partial",
       "A08": "Partial",
       "A09": "Available",
@@ -105,13 +105,13 @@
       "W37": "Missing",
       "W38": "Missing",
       "W39": "Partial",
-      "W40": "Missing",
+      "W40": "Available",
       "A01": "Available",
       "A02": "Partial",
       "A03": "Available",
       "A04": "Partial",
-      "A05": "Partial",
-      "A06": "Missing",
+      "A05": "Available",
+      "A06": "Available",
       "A07": "Partial",
       "A08": "Partial",
       "A09": "Available",
@@ -194,6 +194,37 @@
       "handlers": [],
       "resources": []
     },
+    "cloudflare/activity.mjs": {
+      "workflows": [
+        "W10",
+        "W11",
+        "W12",
+        "W25",
+        "W26",
+        "W27",
+        "W31",
+        "W32",
+        "A04",
+        "A05",
+        "A07"
+      ],
+      "sha256": "0a76fbab41143d97d8a0b601b1ae3d354f69bda489e8223cb94c495aed96119e",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [
+        "accept",
+        "bridge-preferences",
+        "cancel",
+        "dismiss-suggestion",
+        "home-suggestions",
+        "remove",
+        "request"
+      ],
+      "handlers": [],
+      "resources": []
+    },
     "cloudflare/community.mjs": {
       "workflows": [
         "W25",
@@ -205,7 +236,7 @@
         "W32",
         "A07"
       ],
-      "sha256": "ee9eedd38b30efb41d75dffe8fe8bb0ea6b2ebdf2395a57e93e53e053885db23",
+      "sha256": "027d475fea21ef51b63ab9b44210339fe2b2aee7640eef21f9eca60c0ec2466c",
       "screens": [],
       "controls": [],
       "fields": [],
@@ -252,6 +283,23 @@
       "catalogEntries": [],
       "api": [
         "api/shared/discovery/media/"
+      ],
+      "handlers": [],
+      "resources": []
+    },
+    "cloudflare/inbox.mjs": {
+      "workflows": [
+        "W27",
+        "W40",
+        "A06"
+      ],
+      "sha256": "2f5a0044fe8df40c32685e0f128b5b63467e210ded614efce9e5d88e27c12d5f",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [
+        "api/shared/discovery/media/profile/"
       ],
       "handlers": [],
       "resources": []
@@ -502,6 +550,60 @@
         "factor_recovery"
       ]
     },
+    "cloudflare/migrations/0013_hosted_inbox.sql": {
+      "workflows": [
+        "W10",
+        "W11",
+        "W12",
+        "W25",
+        "W26",
+        "W27",
+        "W31",
+        "W32",
+        "W40",
+        "A04",
+        "A05",
+        "A06",
+        "A07"
+      ],
+      "sha256": "b0122191ff0f846c9193b48cd0914cfb4a45c052b784c566ee63cddf53de099e",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": [
+        "activity_notices",
+        "hosted_connection_preferences",
+        "hosted_connections",
+        "hosted_discovery_dismissals",
+        "hosted_email_preferences",
+        "hosted_review_events",
+        "inbox_members",
+        "inbox_messages",
+        "inbox_positions",
+        "inbox_receipts",
+        "inbox_threads",
+        "site_hidden_messages",
+        "site_message_reports"
+      ]
+    },
+    "cloudflare/migrations/0014_review_notification_history.sql": {
+      "workflows": [
+        "W11",
+        "W12",
+        "A07"
+      ],
+      "sha256": "94bf13660657d01e4c38567d0c7f8b1bd66b38b93987c3c56ae3be96d407211c",
+      "screens": [],
+      "controls": [],
+      "fields": [],
+      "catalogEntries": [],
+      "api": [],
+      "handlers": [],
+      "resources": []
+    },
     "cloudflare/production.mjs": {
       "workflows": [
         "A19",
@@ -530,7 +632,7 @@
         "W22",
         "A09"
       ],
-      "sha256": "e971889942ee824fbd49ec1f8e5033f4844bde8a134644c03685a6ddec65e510",
+      "sha256": "20e34dd8d88d7ccfdd02e55a070a43daafa4131e7dad4447c70d53ccde5b3478",
       "screens": [],
       "controls": [],
       "fields": [],
@@ -554,7 +656,7 @@
         "A19",
         "A20"
       ],
-      "sha256": "3ce2e5ece07bcabdf74455b70c1fd2e9c313a393d0f8b9cc14fe2844851cbb28",
+      "sha256": "05973c074a0ea3ef6440d196ef31be9386aa28c20d6d5ea1ffbbe75e27cb096d",
       "screens": [],
       "controls": [],
       "fields": [],
@@ -588,12 +690,13 @@
         "A20",
         "A21"
       ],
-      "sha256": "1762fb6b746e3b8f4af3c2e33f65efb606f84f3fe0865a1d00eedc18cb3567f0",
+      "sha256": "0f664a99cd146c1792e22cc84624a600a1cef3ac54cc1a2c79fe688c499de75c",
       "screens": [],
       "controls": [],
       "fields": [],
       "catalogEntries": [],
       "api": [
+        "activity-notices",
         "api/shared/",
         "api/staging/health",
         "auth-email-confirm",
@@ -601,6 +704,12 @@
         "auth-forgot",
         "auth-login-code",
         "auth-security",
+        "chat-ai",
+        "chat-inbox",
+        "chat-read",
+        "chat-report",
+        "chat-send",
+        "chat-unread",
         "community",
         "community-notifications",
         "discover",
@@ -1500,7 +1609,7 @@
         "A05",
         "A11"
       ],
-      "sha256": "41ee354199a9b4b7965ead6975c921ff8bedbb2d7d9537e3c2a1fd8a76c4cbbe",
+      "sha256": "af504e4b11cb41d73229376857437bdc6f84330ceb3f9d1ab70ea20afd95b673",
       "screens": [],
       "controls": [
         "outreach"
@@ -1539,7 +1648,7 @@
         "W32",
         "A06"
       ],
-      "sha256": "d5a48827a4dc45e9bec3b66edb6bacf0aa976150afc0ebd5403b199d45d66fc3",
+      "sha256": "b6b10fae1ddae633bbe95dc3b0eb7e9db73169eb09fd8555f472c2328d8400d1",
       "screens": [],
       "controls": [
         "community-",
@@ -1568,7 +1677,6 @@
       "catalogEntries": [],
       "api": [
         "community",
-        "community-notifications",
         "community/",
         "create",
         "leave",
@@ -1597,7 +1705,7 @@
         "A08",
         "A19"
       ],
-      "sha256": "d6667f499049835bae88fcc5f432a37008e2797acee61e998ef7678104efb5a8",
+      "sha256": "252effcddedef4b7a8a4d9780c18f20e51c6df25219212041c68be187dd7c273",
       "screens": [
         "author",
         "community",
@@ -1661,7 +1769,6 @@
         "discovery-project",
         "discovery-search",
         "discovery/",
-        "home",
         "projects",
         "save-project"
       ],
@@ -1678,15 +1785,17 @@
         "A07",
         "A11"
       ],
-      "sha256": "131bb6759a7ea44a0e5dde074183e25c0faddcad34eefdae457c9637b5a2bce6",
+      "sha256": "54bb797137bd0b256cdd9e36053aba09a7ab0b89ecc490a03ff6be3612543e07",
       "screens": [
         "inbox"
       ],
       "controls": [
+        "chat-report",
         "message"
       ],
       "fields": [
         "body",
+        "reason",
         "to"
       ],
       "catalogEntries": [
@@ -1697,6 +1806,7 @@
         "unread · Unread"
       ],
       "api": [
+        "chat-ai",
         "chat-avatar"
       ],
       "handlers": [
@@ -1825,7 +1935,7 @@
         "A10",
         "A19"
       ],
-      "sha256": "b411caa0d98890d1166dca232ed63541d03200170dc94cb5e2c20b1b35da980d",
+      "sha256": "bff0d17e37bd0937ae5b54c8abf46ee1c609c00dc10aa3dffdc749aa31c49c01",
       "screens": [
         "#moderation",
         "#shared",
@@ -1926,12 +2036,14 @@
       ],
       "api": [
         "accept",
+        "activity-notices",
         "admin/",
         "api/shared/",
         "assemble-edition",
         "auth-security",
         "bridge-preferences",
         "chat-avatar",
+        "chat-report",
         "community-notifications",
         "connection",
         "connections",
@@ -1988,7 +2100,7 @@
         "A19",
         "A20"
       ],
-      "sha256": "800fdbea7113beef5d596927c82f4fb25c2706b328dabfb49150af764e53fb42",
+      "sha256": "48b7ca02c0b9f85a8004248acd17f54adf5155d2d05f29bcc0fa186f622f2a81",
       "screens": [],
       "controls": [
         "admin-category",
@@ -2148,19 +2260,22 @@
         "A03",
         "A19"
       ],
-      "sha256": "411528b0e001f389985feac30c8781b90a19eaacf81bd7204274f47e21ef69c9",
+      "sha256": "b4df0212ba7d0f9ea0382fe203ee613158cb4ab0059a034dee6eaeb3f49c4f7e",
       "screens": [
         "#shared/home",
         "#shared/me",
         "access",
         "admin",
         "community",
+        "connections",
         "explore",
+        "inbox",
         "join",
         "new",
         "profile",
         "project",
-        "read"
+        "read",
+        "report-outcome"
       ],
       "controls": [
         "logout",
@@ -2176,11 +2291,16 @@
       "catalogEntries": [],
       "api": [
         "auth-security",
+        "bridge-preferences",
         "community",
+        "connections",
         "discover",
+        "email-preferences",
         "profile",
         "project/",
-        "projects"
+        "projects",
+        "report-outcome/",
+        "review-outcome/"
       ],
       "handlers": [],
       "resources": []

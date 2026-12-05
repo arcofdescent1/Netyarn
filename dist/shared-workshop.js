@@ -72,8 +72,12 @@ async function refreshSharedBell(){
  const requestId=++sharedBellLoad;
  try{
   if(sharedStaging){
-   const data=await sharedRequest('community-notifications');
-   if(requestId===sharedBellLoad&&sharedAccount?.id===account&&isSharedLocation())renderCommunityNotices(data.items);
+   const [community,activity]=await Promise.all([sharedRequest('community-notifications'),sharedRequest('activity-notices')]);
+   if(requestId===sharedBellLoad&&sharedAccount?.id===account&&isSharedLocation()){
+    const invitations=new Set(activity.items.filter(item=>item.kind==='space-invite').map(item=>item.href));
+    renderCommunityNotices(community.items.filter(item=>item.kind!=='invite'||!invitations.has(sharedCommunityLink(item.space)+'/invitation')),
+     activity.items,activity.unread+(community.unread||0));
+   }
    return;
   }
   const {requests,ready,connections}=await sharedRequest('edition-notifications');
@@ -223,7 +227,7 @@ function sharedCritiques(project,page,threads=sharedCritiqueThreads(project)){
    (reply?' data-parent-critique="'+reply.id+'"':'')+'>'+sharedAppearsAs()+area(reply?'Reply text':'Critique','body')+sharedButton(reply?'Post reply':'Post critique','message-square')+'</form></details>';
  }
  function thread(parent,depth=0){
-  return (threads.get(parent)||[]).map(critique=>'<article class="row shared-critique" style="--critique-depth:'+Math.min(depth,4)+'">'+
+  return (threads.get(parent)||[]).map(critique=>'<article class="row shared-critique" id="shared-critique-'+esc(critique.id)+'" style="--critique-depth:'+Math.min(depth,4)+'">'+
    '<strong>'+sharedIdentity(critique.authorName,critique.authorHandle)+'</strong><p>'+esc(critique.body)+'</p>'+(canCritique?critiqueForm(critique):'')+
    hostedSiteReport(project,page,critique)+'</article>'+
    thread(critique.id,depth+1)).join('');
@@ -291,7 +295,7 @@ function sharedReview(project){
  if(!project.staff)return '<p class="note">The review queue is available to project owners and stewards.</p>';
  if(project.archived)return '<p class="note">Reopen the community before reviewing submissions.</p>';
  return '<section class="panel"><h2>Review queue</h2>'+
-  (project.pages.filter(page=>page.status==='pending'&&!page.hidden).map(page=>'<article class="row"><h3>'+esc(page.title)+'</h3>'+
+  (project.pages.filter(page=>page.status==='pending'&&!page.hidden).map(page=>'<article class="row" id="shared-review-'+esc(page.id)+'"><h3>'+esc(page.title)+'</h3>'+
    sharedPendingReview(project,page)+'</article>').join('')||'<p class="muted">Nothing is awaiting review.</p>')+'</section>';
 }
 function sharedPendingReview(project,page){
@@ -764,6 +768,10 @@ async function sharedSubmit(form,submitter){
  if(operation==='site-admin-decision'){
   await sharedRequest('admin/'+form.dataset.category+'/'+form.dataset.caseId,values);
   render();notify('Decision recorded.');return;
+ }
+ if(operation==='chat-report'){
+  const result=await sharedRequest('chat-report',{kind:form.dataset.chatKind,key:form.dataset.chatKey,message:form.dataset.message,reason:values.reason});
+  form.reset();form.querySelector('[data-chat-report-result]').textContent='Report sent. Reference '+result.reference+'.';return;
  }
  if(operation==='site-report'){
   const kind=values.kind==='Page'?'page':values.kind==='Illustration'?'image':'critique';

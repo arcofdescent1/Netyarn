@@ -30,6 +30,16 @@ Hosted account security supports authenticator enrolment, one-time recovery code
 
 Run `node collaboration-browser.test.cjs --hosted-community` against the staging Worker and database. The test provisions independent disposable accounts, exercises invitation, forum, thread, role, removal, cover, notification, and recovery flows, and leaves `.netyarn-data/hosted-community-fixture.json` to identify the fixtures. Run `node --test staging-worker.test.mjs` for the isolated database migration and access cases, including rejection of a replayed email invitation. Run `node qa/parity-hosted.cjs` for public smoke checks.
 
+## Phase 3 deployment evidence
+
+The envelope opens one Inbox for direct, multi-person, group and guild conversations. Full Inbox and Quick Inbox share message history, idempotent sends, quoted replies and server-side read markers. Community removal takes the conversation and its unread messages out of the former member’s Inbox. Chat reports go to the site administrator with the selected message. Discussion reports and appeals stay with the moderators for that space.
+
+The Bell opens the specific discussion reply, critique, review decision, connection request or moderation outcome. Unread published-page notices are grouped by story. Connect uses mutual consent and the recipient can opt in from Account. NetyarnAI drafts from the text typed into the composer and waits for the writer to insert and send it.
+
+Account email settings have a global pause and per-event choices. Project overrides can inherit the account defaults. The scheduled Resend delivery checks the recipient’s current access and preference before sending. Browser tests use disposable accounts. The Worker test exercises queued delivery with an injected transport and checks that paused email stays unsent.
+
+Use `node collaboration-browser.test.cjs --hosted-inbox` for independent-account staging delivery, read markers, group and guild permissions, exact critique links and email preferences. Use `node collaboration-browser.test.cjs --hosted-community` for staged invitation and moderation journeys. Run `node qa/parity-hosted.cjs` for public production smoke checks.
+
 ## Original workflow inventory
 
 | ID | Workflow and UI | API and durable outcome | Acceptance, including failure | Reference | Stage / prod |
@@ -73,7 +83,7 @@ Run `node collaboration-browser.test.cjs --hosted-community` against the staging
 | W37 | Preflight credited edition and contributor permissions | Freeze selected path, page revisions, illustrator credits, bylines and approvals | Missing credit prevents edition export. Contributors preview and approve exact revisions, consent remains private and can be revoked | Local | Missing / missing |
 | W38 | Narrabind audiobook from approved material | Queue an authorized job, report progress, persist attempts and secure audio artifact | Generate and download real output, simulate provider failure and retry. Unauthorized account and revoked access deny download | Local | Missing / missing |
 | W39 | Global navigation and dialogs on narrow phone | Same route and accessibility semantics, stable state after modal close | Exercise all main routes and dialogs at 320/390 CSS px and real phones. Test keyboard, touch, zoom and spoken focus | Browser | Partial / partial |
-| W40 | Quick Inbox reply and full inbox return | Account-scoped conversations/unread, same reply persistence plus map return | From story map open quick list, reply with second account and continue in full Inbox. Confirm no unrelated user can read thread or unread data | Local | Missing / missing |
+| W40 | Quick Inbox reply and full inbox return | Account-scoped conversations/unread, same reply persistence plus map return | From story map open quick list, reply with second account and continue in full Inbox. Confirm no unrelated user can read thread or unread data | Local | Available / available |
 
 ## Capabilities added or expanded since the audit
 
@@ -83,8 +93,8 @@ Run `node collaboration-browser.test.cjs --hosted-community` against the staging
 | A02 | Opt-in TOTP or SMS and recovery codes | Encrypt factor secrets; verify and rotate one-time recovery codes | Enroll and sign in on second device; recover from unavailable SMS/authenticator. An already used recovery code fails | Local | Partial / partial |
 | A03 | Invite a guest by email, verify and claim exact invitation | Store hashed scoped token and send via Resend, verify recipient before membership | Open on guest and wrong account, verify correct account, accept, reload, and try expired, withdrawn and replayed links | Local | Available / available |
 | A04 | Per-event email and bell preferences | Read/write opt-in preferences and durable delivery records | Toggle one event without changing others; test retries, duplicates and disabled delivery with real inboxes | Local | Partial / partial |
-| A05 | Public pen names, handles, themed profiles and mutual Connect | Store stable identity, pictures and tags, mutual connection and privacy settings | Open from author label without losing place, edit profile, send/decline/accept, verify private legal name stays private and duplicate names remain distinct | Local | Partial / partial |
-| A06 | Unified Inbox direct, multi-recipient, group and guild | Persist scoped participant list, avatars, presence-independent read state, replies | Compose each type, reply to an exact message, verify unread and denial after removal. Failed send can retry without duplicate messages | Local | Missing / missing |
+| A05 | Public pen names, handles, themed profiles and mutual Connect | Store stable identity, pictures and tags, mutual connection and privacy settings | Open from author label without losing place, edit profile, send/decline/accept, verify private legal name stays private and duplicate names remain distinct | Local | Available / available |
+| A06 | Unified Inbox direct, multi-recipient, group and guild | Persist scoped participant list, avatars, presence-independent read state, replies | Compose each type, reply to an exact message, verify unread and denial after removal. Failed send can retry without duplicate messages | Local | Available / available |
 | A07 | Bell activity, mention/critique/revision/decision/invite and bundled updates | Store recipient, scope, deep link and read state with authorized delivery | Generate each notification, open exact item, mark read, test stale or revoked targets and duplicate branch bundles | Local | Partial / partial |
 | A08 | Guest signup return to follow or feedback | Retain guest reading state and pending intent, recheck authorization after signup | Visit public page, request follow/feedback, sign up and return to same page/action. Cancel preserves reading state and private access stays blocked | Local | Partial / partial |
 | A09 | Page ratings, multimedia reports, project review and page visibility | Persist rating per account, critique and report target/version, hide/restore visibility | Rate then revise rating, report page/art/critique, hide with reason and restore. Descendant or asset must not leak through direct links | Local | Available / available |

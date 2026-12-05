@@ -184,7 +184,8 @@ function discoveryProfilePage(data,editing){
    esc(writer.name.trim().split(/\s+/).slice(0,2).map(value=>value[0]).join('').toUpperCase()))+
   '</div><div class="personal-name"><h1>'+esc(writer.name)+'</h1><p>@'+esc(writer.handle)+'</p></div><div class="actions">'+
   (own?sharedAction('#shared/me','Edit profile','pencil')+sharedAction('#shared/profile','Account settings','sliders-horizontal'):
-   discoveryToggle('follow-author',writer.id,writer.followed,'Follow writer','plus'))+'</div></div>'+
+   discoveryToggle('follow-author',writer.id,writer.followed,'Follow writer','plus')+
+   (discoveryMember()?sharedAction(messengerHref('direct',writer.handle),'Message','mail')+bridgeConnect(writer.handle):''))+'</div></div>'+
   '<div class="personal-roles">'+discoveryTags([...(m.role||[]),...(m.genre||[]),...(m.interest||[]),...(m.specialty||[])])+'</div></section>'+
   '<section class="panel"><h2>About</h2><p class="personal-about">'+esc(m.bio||'This writer hasn’t added a bio.')+'</p>'+
   (images.some(image=>image.slot.startsWith('gallery'))?'<div class="personal-gallery">'+images.filter(image=>image.slot.startsWith('gallery')).map(image=>
@@ -223,7 +224,7 @@ async function renderDiscoverySurface(view,current,section,id,tab){
    if(!discoveryMember()&&!['all','feedback'].includes(discoveryState.home))discoveryState.home='all';
    const [catalog,library,suggestions]=await Promise.all([discoveryApi('catalog?'+discoveryCatalogParams(true)),
     discoveryMember()?discoveryApi('library'):{projects:[]},
-    !sharedStaging&&sharedAccount?sharedRequest('home'):null]);
+    discoveryMember()?sharedRequest(sharedStaging?'home-suggestions':'home'):null]);
    emit(hostedHome(catalog,library,suggestions?sharedHome(suggestions):''));
   }else if(section==='author')emit(discoveryProfilePage(await discoveryApi('author/'+encodeURIComponent(id)),false));
   else if(!discoveryMember()){

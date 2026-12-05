@@ -1,5 +1,8 @@
 import {readFactor,factorChallenge,startFactor,finishFactor} from './account-factors.mjs';
 import {hostedCommunity} from './community.mjs';
+import {hostedInbox} from './inbox.mjs';
+import {activities,deliverActivities,hostedConnect,preferences,reportOutcome,reviewOutcome} from './activity.mjs';
+import {hostedQwenModel} from './studio-ai.mjs';
 import {hostedProjectStudio} from './shared-studio.mjs';
 import {runHostedStudioAi} from './studio-ai.mjs';
 import {discoveryRequest,projectDiscoveryMetadata} from './discovery.mjs';
@@ -484,7 +487,44 @@ async function stageRequest(request,env,deliver){
   await db.run('UPDATE accounts SET name=? WHERE id=?',name,user.id);
   return json({account:accountView({...user,name})});
  }
- if(operation==='email-preferences'&&!post)return json({verified:Boolean(user.email_verified),events:{}});
+ if(operation==='email-preferences')return json(await preferences(db,user,'',request.method,post?await boundedJson(request):null));
+ const reviewLink=/^review-outcome\/([a-f0-9-]{36})\/([a-f0-9-]{36})\/([a-f0-9-]{36})$/.exec(operation);
+ if(reviewLink&&!post)return json(await reviewOutcome(db,user,...reviewLink.slice(1)));
+ const outcome=/^report-outcome\/([a-f0-9-]{36})\/([a-f0-9-]{36})$/.exec(operation);
+ if(outcome&&!post)return json(await reportOutcome(db,user,outcome[1],outcome[2]));
+ if(operation==='activity-notices')return json(await activities(db,user,request.method,post?await boundedJson(request):null));
+ if(['connections','bridge-preferences','dismiss-suggestion','home-suggestions'].includes(operation)){
+  if(post)await rate(db,'hosted-connect:'+user.id,45);
+  return json(await hostedConnect(db,user,operation,request.method,post?await boundedJson(request):null));
+ }
+ if(operation.startsWith('chat-')){
+  const inbox=hostedInbox(db,user);
+  if(operation==='chat-inbox'&&!post)return json(await inbox.list());
+  if(operation==='chat-unread'&&!post)return json(await inbox.unread());
+  if(operation==='chat-send'&&post){
+   await rate(db,'hosted-chat:'+user.id,150);
+   return json(await inbox.send(await boundedJson(request)));
+  }
+  if(operation==='chat-read'&&post)return json(await inbox.read(await boundedJson(request)));
+  if(operation==='chat-report'&&post){
+   await rate(db,'site-report:'+user.id,8);
+   return json(await inbox.report(await boundedJson(request)),201);
+  }
+  if(operation==='chat-ai'&&post){
+   const data=await boundedJson(request),text=field(data.text,5000,'message draft');
+   if(!env.AI)throw fault(503,'NetyarnAI is temporarily unavailable.');
+   await rate(db,'hosted-chat-ai:'+user.id,6);
+   const response=await env.AI.run(hostedQwenModel,{messages:[
+    {role:'system',content:'Turn the writer’s brief into one friendly message. Preserve intent and avoid invented details. Return only the draft.'},
+    {role:'user',content:text}],max_tokens:600,chat_template_kwargs:{enable_thinking:false}});
+   const result=response.choices?.[0]?.message?.content||response.response;
+   if(typeof result!=='string'||!result.trim()||result.length>5000)throw fault(502,'NetyarnAI did not return a usable draft.');
+   return json({text:result.trim()});
+  }
+  const thread=/^chat-thread\/(direct|room|community)\/([a-z0-9_-]{3,36})(?:\/(\d{1,16}))?$/.exec(operation);
+  if(thread&&!post)return json(await inbox.history(thread[1],thread[2],Number(thread[3])||null));
+  throw fault(404,'Conversation unavailable.');
+ }
  if(operation==='community'||operation.startsWith('community/')||operation==='community-notifications')
   return json(await hostedCommunity(db,operation,request.method,user,()=>boundedJson(request),
    ()=>isSiteAdmin(db,user),()=>rate(db,'community:'+user.id,180)));
@@ -529,6 +569,12 @@ async function stageRequest(request,env,deliver){
    return result instanceof Response?result:json(result);
   }
   if(!post&&!action)return json({project:await projectDetail(db,id,user)});
+  if(action==='email-preferences'){
+   const {member}=await projectAccess(db,id,user);
+   if(!member&&!await db.get('SELECT 1 FROM project_follows WHERE project=? AND account=?',id,user.id))
+    throw fault(404,'Project unavailable.');
+   return json(await preferences(db,user,id,request.method,post?await boundedJson(request):null));
+  }
   if(post&&['draft','checkpoint','restore-draft','submit','review','critique','rate'].includes(action)){
    const {project,role}=await projectAccess(db,id,user);
    if(project.archived)throw fault(409,'Reopen the linked group before changing this project.');
@@ -582,6 +628,7 @@ export function createStagingWorker(deliver=sendResend){
     db.stmt('DELETE FROM continuity_checks WHERE updated<?',now-30*24*60*minute),
     db.stmt('DELETE FROM site_admin_enrollments WHERE expires<=?',now)
   ]);
+  await deliverActivities(db,env,deliver);
   if(env.SUPPORT_INBOX){
    const pending=await db.all('SELECT id FROM support_requests WHERE alert_sent IS NULL AND alert_next<=? ORDER BY alert_next,received LIMIT 5',now);
    for(const {id} of pending)await notifySupport(env,db,deliver,id);

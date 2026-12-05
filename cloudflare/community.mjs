@@ -1,3 +1,4 @@
+import {activityStatement,peopleMentioned} from './activity.mjs';
 const id=()=>crypto.randomUUID();
 const roles=['member','moderator'];
 const fault=(status,message)=>Object.assign(new Error(message),{status});
@@ -34,8 +35,13 @@ export async function hostedCommunity(db,operation,method,user,body,isAdmin,limi
      AND o.space=n.space AND o.kind='invitation' AND s.archived=0))
    OR (n.kind<>'invite' AND ${visibleTo} AND (n.kind<>'reply' OR EXISTS(
     SELECT 1 FROM hosted_visible_community_posts p WHERE p.id=n.target AND p.space=n.space))))`;
-  if(read)return {items:await db.all(`SELECT n.id,n.space,n.kind,n.target,n.seen,n.created,s.title FROM community_notices n
-   JOIN community_spaces s ON s.id=n.space WHERE n.recipient=? AND ${permitted} ORDER BY n.created DESC,n.id DESC LIMIT 50`,user.id,user.id,user.id)};
+  if(read){
+   const items=await db.all(`SELECT n.id,n.space,n.kind,n.target,n.seen,n.created,s.title,
+    SUM(CASE WHEN n.seen=0 AND (n.kind<>'invite' OR NOT EXISTS(
+     SELECT 1 FROM activity_notices a WHERE a.recipient=n.recipient AND a.target=n.target AND a.kind='space-invite')) THEN 1 ELSE 0 END) OVER () AS unreadTotal FROM community_notices n
+    JOIN community_spaces s ON s.id=n.space WHERE n.recipient=? AND ${permitted} ORDER BY n.created DESC,n.id DESC LIMIT 50`,user.id,user.id,user.id);
+   return {items,unread:items[0]?.unreadTotal||0};
+  }
   const input=await body();
   await db.run('UPDATE community_notices SET seen=1 WHERE id=? AND recipient=?',field(input.id,36,'notification'),user.id);
   return {ok:true};
@@ -88,7 +94,7 @@ export async function hostedCommunity(db,operation,method,user,body,isAdmin,limi
     UNION ALL SELECT a.name,a.handle,m.role FROM community_members m JOIN accounts a ON a.id=m.account WHERE m.space=?`,space.owner,key),
    staff?db.all('SELECT o.*,a.handle FROM community_offers o JOIN accounts a ON a.id=o.account WHERE o.space=?',key):[],
    space.kind==='Forum'?[]:db.all(`SELECT c.*,a.name authorName,a.handle authorHandle FROM community_chat c
-    JOIN accounts a ON a.id=c.author WHERE c.space=? ORDER BY c.created DESC,c.rowid DESC LIMIT 100`,key),
+    JOIN accounts a ON a.id=c.author WHERE c.space=? AND NOT EXISTS(SELECT 1 FROM site_hidden_messages h WHERE h.message=c.id) ORDER BY c.created DESC,c.rowid DESC LIMIT 100`,key),
    db.all('SELECT id,title FROM projects WHERE space_id=? ORDER BY created DESC',key)
   ]);
   return {...result,posts,reports:reports.map(report=>staff||report.reporter===user.id?report:{...report,reporter:null,reason:null}),members,offers,chat:chat.reverse(),projects};
@@ -125,7 +131,13 @@ export async function hostedCommunity(db,operation,method,user,body,isAdmin,limi
    const next=choose(data.role,role==='owner'?roles:['member'],'role');
    const offer=await db.get(`INSERT INTO community_offers VALUES(?,?,?,'invitation',?)
     ON CONFLICT(space,account) DO UPDATE SET kind='invitation',role=excluded.role RETURNING id`,id(),key,account.id,next);
-   await db.batch([db.stmt("DELETE FROM community_notices WHERE space=? AND recipient=? AND kind='invite'",key,account.id),unseen(db,key,account.id,'invite',offer.id)]);
+   await db.batch([
+    db.stmt("DELETE FROM community_notices WHERE space=? AND recipient=? AND kind='invite'",key,account.id),
+    unseen(db,key,account.id,'invite',offer.id),
+    db.stmt("DELETE FROM activity_notices WHERE scope=? AND target=? AND kind='space-invite'",key,offer.id),
+    activityStatement(db,{kind:'space-invite',actor:user.id,scope:key,target:offer.id,
+     sql:'SELECT account FROM community_offers WHERE id=? AND space=?',args:[offer.id,key]})
+   ]);
   }else{
    if(!current)throw fault(404,'Member unavailable.');
    if(role!=='owner')throw fault(403,'Only the owner can change or remove a member’s role.');
@@ -153,13 +165,18 @@ export async function hostedCommunity(db,operation,method,user,body,isAdmin,limi
   await assertChange(results.at(-1),'This offer was already resolved.');
  }else if(action==='chat'){
   if(!member||space.kind==='Forum')throw fault(403,'Chat is for guild and group members.');
-  await db.run('INSERT INTO community_chat VALUES (?,?,?,?,?)',id(),key,user.id,field(data.body,5000,'message'),Date.now());
+  await db.run('INSERT INTO community_chat(id,space,author,body,created) VALUES (?,?,?,?,?)',id(),key,user.id,field(data.body,5000,'message'),Date.now());
  }else if(action==='post'){
   if(!member)throw fault(403,'Join the community to post.');
   const parent=data.parent?await visiblePost(db,key,data.parent):null, post=id();
   const statements=[db.stmt(`INSERT INTO community_posts(id,space,parent,author,title,body,created) VALUES (?,?,?,?,?,?,?)`,
    post,key,parent?.id||null,user.id,parent?'':field(data.title,180,'title'),field(data.body,12000,'post'),Date.now())];
   if(parent&&parent.author!==user.id)statements.push(unseen(db,key,parent.author,'reply',post));
+  const handles=peopleMentioned(data.body);
+  if(handles.length)statements.push(activityStatement(db,{kind:'mention',actor:user.id,scope:key,target:post,
+   sql:`SELECT a.id AS account FROM accounts a JOIN community_spaces s ON s.id=?
+    WHERE a.handle IN (${handles.map(()=>'?').join(',')}) AND (s.kind='Forum' OR s.owner=a.id OR EXISTS(
+     SELECT 1 FROM community_members m WHERE m.space=s.id AND m.account=a.id))`,args:[key,...handles]}));
   await db.batch(statements);
   return {id:post};
  }else if(['vote','pin','report'].includes(action)){

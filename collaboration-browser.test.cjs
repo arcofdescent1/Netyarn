@@ -14,6 +14,7 @@ const hostedAi=process.argv.includes('--hosted-ai');
 const hostedEditorial=process.argv.includes('--hosted-editorial');
 const hostedDiscovery=process.argv.includes('--hosted-discovery');
 const hostedCommunity=process.argv.includes('--hosted-community');
+const hostedInbox=process.argv.includes('--hosted-inbox');
 const productionDiscovery=process.argv.includes('--production-discovery');
 const hostedStudio=hostedDiscovery||hostedAi||hostedEditorial||process.argv.includes('--hosted-studio');
 const hostedFooter=process.argv.includes('--hosted-footer');
@@ -110,7 +111,7 @@ async function main(){
   api=createSharedApi({filename:':memory:',origin,sendJson,deliver:async message=>deliveries.push(message),async requestBytes(req){
    const chunks=[];for await(const chunk of req)chunks.push(chunk);return Buffer.concat(chunks);
   }});
-  if(hostedCommunity||hostedStudio||hostedFooter||hostedAdmin||hostedSignupLayout)origin='https://netyarn-staging.dseppi.workers.dev';
+  if(hostedInbox||hostedCommunity||hostedStudio||hostedFooter||hostedAdmin||hostedSignupLayout)origin='https://netyarn-staging.dseppi.workers.dev';
   if(productionDiscovery)origin='https://www.netyarn.com';
   const chromeArgs=['--headless','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+temp];
   browser=spawn(process.env.NETYARN_QA_CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -206,7 +207,7 @@ async function main(){
    return {evaluate,open,click,form,register,text,waitFor,reload,viewport};
   }
 
-  if(hostedCommunity){
+  if(hostedInbox||hostedCommunity){
    const [owner,writer,reporter,moderator]=await Promise.all(Array.from({length:4},()=>client()));
    const fixture={prefix:'phase2-'+randomUUID().slice(0,8),spaces:[],projects:[]};
    const accounts=[owner,writer,reporter,moderator];
@@ -235,6 +236,83 @@ async function main(){
    }
    const call=(browser,route,data)=>browser.evaluate(`sharedRequest(${JSON.stringify(route)},${JSON.stringify(data)})`);
    const status=async(browser,path)=>browser.evaluate(`fetch('/api/shared/'+${JSON.stringify(path)},{cache:'no-store'}).then(r=>r.status)`);
+   if(hostedInbox){
+    await owner.waitFor('#header-inbox:not([hidden])');
+    await owner.click('#header-inbox');
+    try{await owner.click('#shared-quick-inbox [aria-label="Open full Inbox"]');}
+    catch(error){throw Error(error.message+' '+JSON.stringify(await owner.evaluate(`({route:location.hash,auth:document.querySelector('#account-auth').open,open:document.querySelector('#shared-quick-inbox').matches(':popover-open'),envelope:document.querySelector('#header-inbox').outerHTML,body:document.querySelector('#shared-quick-inbox').innerText})`)));}
+    await owner.click('a[href="#shared/inbox/compose/new"]');
+    await owner.form('message',{to:'@'+fixture.prefix+'-1',body:'Direct delivery across two accounts.'});
+    await owner.text('Direct delivery across two accounts.');
+    await writer.reload();
+    await until(()=>writer.evaluate('document.querySelector("#header-inbox").getAttribute("aria-label")==="Inbox, 1 unread"'),'persisted envelope badge');
+    await writer.click('#header-inbox');
+    await writer.click('#shared-quick-inbox [data-peek-thread^="direct/"]');
+    await until(()=>writer.evaluate('document.querySelector("#shared-quick-inbox").textContent.includes("Direct delivery across two accounts.")'),'quick inbox delivery');
+    await writer.click('#shared-quick-inbox [data-chat-reply]');
+    await writer.evaluate(`(()=>{const form=document.querySelector('#shared-quick-inbox [data-shared-form=message]');
+      form.elements.body.value='A reply with its original quotation.';form.requestSubmit();})()`);
+    await until(async()=> (await call(owner,'chat-thread/direct/'+fixture.prefix+'-1')).messages.length===2,'threaded reply delivery');
+    await writer.reload();
+    await until(()=>writer.evaluate('document.querySelector("#header-inbox").getAttribute("aria-label")==="Inbox"'),'persisted read marker');
+    await owner.open('#shared/inbox/compose/new');
+    await owner.form('message',{to:fixture.prefix+'-1, '+fixture.prefix+'-2',body:'A private conversation with three writers.'});
+    await owner.text('A private conversation with three writers.');
+    const room=(await call(reporter,'chat-inbox')).threads.find(item=>item.kind==='room');
+    assert.ok(room);
+    assert.equal(await status(moderator,'chat-thread/room/'+room.key),404);
+    assert.equal(room.unread,1);
+    for(const kind of ['Group','Guild']){
+     const space=(await call(owner,'community',{kind,title:kind+' chat '+fixture.prefix,policy:'Invite only'})).id;
+     fixture.spaces.push(space);
+     await call(owner,'community/'+space+'/invite',{handle:fixture.prefix+'-1',role:'member'});
+     const invite=(await call(writer,'community')).invitations.find(item=>item.space===space);
+     await call(writer,'community/'+space+'/offer',{id:invite.id,decision:'accept'});
+     await call(owner,'chat-send',{kind:'community',key:space,body:kind+' private chat message.',request:randomUUID()});
+     const chat=(await call(writer,'chat-inbox')).threads.find(item=>item.key===space);
+     assert.equal(chat.unread,1);
+     assert.equal(await status(reporter,'chat-thread/community/'+space),404);
+     await writer.open('#shared/inbox/community/'+space);
+     await writer.text(kind+' private chat message.');
+     await until(async()=> (await call(writer,'chat-inbox')).threads.find(item=>item.key===space)?.unread===0,'community chat read marker');
+    }
+    await fs.writeFile(path.join(__dirname,'.netyarn-data','hosted-community-fixture.json'),JSON.stringify(fixture));
+    await call(writer,'bridge-preferences',{open:true,suggestions:true});
+    await call(owner,'connections',{action:'request',handle:fixture.prefix+'-1'});
+    await writer.click('#shared-bell');
+    await writer.click('#shared-bell-panel [href^="#shared/connections/"]');
+    await writer.waitFor('[data-shared-form=connection] [name=action][value=accept]');
+    const connection=(await call(writer,'connections')).connections.find(item=>item.direction==='incoming');
+    assert.ok(await writer.evaluate(`document.activeElement.id===${JSON.stringify('connection-'+connection.id)}`));
+    await call(writer,'connections',{action:'accept',id:connection.id});
+    const group=fixture.spaces[0];
+    const project=(await call(owner,'projects',{start:'seed',kind:'Branching story',title:'Private Inbox QA '+fixture.prefix,audience:'Group',spaceId:group,seedTitle:'Opening',seed:'First paragraph.'})).id;
+    fixture.projects.push(project);
+    await fs.writeFile(path.join(__dirname,'.netyarn-data','hosted-community-fixture.json'),JSON.stringify(fixture));
+    const page=(await call(writer,'project/'+project)).project.pages[0].id;
+    const critique=await call(writer,'project/'+project+'/critique',{page,body:'The opening has a clean point of view.'});
+    await owner.click('#shared-bell');
+    await owner.click('#shared-bell-panel [href*="critique~'+critique.id+'"]');
+    await owner.text('The opening has a clean point of view.');
+    await until(()=>owner.evaluate(`document.activeElement.id===${JSON.stringify('shared-critique-'+critique.id)}`),'exact critique alert');
+    await owner.reload();await owner.text('The opening has a clean point of view.');
+    assert.equal((await call(owner,'activity-notices')).items.find(item=>item.href.endsWith(critique.id)).seen,1);
+    await call(owner,'project/'+project+'/critique',{page,parent:critique.id,body:'Thanks for the close read.'});
+    await writer.click('#shared-bell');
+    await writer.click('#shared-bell-panel [href*="critique~"]');
+    await writer.text('Thanks for the close read.');
+    await writer.open('#shared/profile');
+    await writer.form('email-preferences',{feedback:true,replies:true,paused:true});
+    await until(async()=> (await call(writer,'email-preferences')).events.paused,'hosted email preferences persisted');
+    await writer.reload();
+    await writer.waitFor('form[data-shared-form=email-preferences] input[name=paused]:checked');
+    await call(owner,'community/'+group+'/member',{handle:fixture.prefix+'-1',role:'none'});
+    assert.equal(await status(writer,'chat-thread/community/'+group),404);
+    assert.equal(await status(writer,'project/'+project),404);
+    assert.ok(!(await call(writer,'activity-notices')).items.some(item=>item.href.includes(project)));
+    console.log('Live staging verified direct and multi-person delivery, group and guild chats, unread counts after reload, mutual Connect, exact critique and reply links, email preferences, and revoked access.');
+    return;
+   }
    await owner.click('#main-navigation a[href="#shared/community"]');
    await owner.click('a[href="#shared/community/new"]');
    await owner.form('community-create',{kind:'Group',title:'Private workshop '+fixture.prefix,description:'Staging QA',policy:'Invite only'});

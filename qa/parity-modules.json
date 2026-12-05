@@ -1,6 +1,10 @@
 {
   "dist/shared-discovery.js": "W01,W02,W03,W04,W06,W09,W10,W33,W34,W39,A05,A08,A19",
   "cloudflare/community.mjs": "W25,W26,W27,W29,W30,W31,W32,A07",
+  "cloudflare/migrations/0014_review_notification_history.sql": "W11,W12,A07",
+  "cloudflare/migrations/0013_hosted_inbox.sql": "W10,W11,W12,W25,W26,W27,W31,W32,W40,A04,A05,A06,A07",
+  "cloudflare/inbox.mjs": "W27,W40,A06",
+  "cloudflare/activity.mjs": "W10,W11,W12,W25,W26,W27,W31,W32,A04,A05,A07",
   "cloudflare/account-factors.mjs": "W02,A01,A02",
   "cloudflare/migrations/0011_hosted_communities.sql": "W25,W26,W27,W29,W30,W31,W32,A07",
   "cloudflare/migrations/0012_hosted_account_factors.sql": "W02,A01,A02",

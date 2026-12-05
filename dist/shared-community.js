@@ -48,23 +48,28 @@ function focusCommunityTarget(kind,id){
  if(target){target.tabIndex=-1;target.focus({preventScroll:true});target.scrollIntoView({block:'nearest'});}
  else notify('This item is no longer available.');
 }
-function renderCommunityNotices(items){
- const count=items.filter(item=>!item.seen).length,badge=sharedBell.querySelector('span');
- badge.hidden=!count;badge.textContent=String(count);
+function renderCommunityNotices(items,activity=[],total){
+ items=[...items,...activity].sort((a,b)=>b.created-a.created);
+ const count=total??items.filter(item=>!item.seen).length,badge=sharedBell.querySelector('span');
+ badge.hidden=!count;badge.textContent=count>99?'99+':String(count);
  sharedBell.setAttribute('aria-label',count?'Notifications, '+count+' unread':'Notifications');
  const labels={invite:'invited you to join',reply:'has a new reply',decision:'has a report outcome',appeal:'has an appeal outcome'};
  sharedBellPanel.innerHTML='<h2>Notifications</h2>'+(items.length?items.map(item=>{
+  if(item.href)return '<article class="row"><a data-activity-notice="'+esc(item.id)+'" href="'+esc(item.href)+'">'+
+   esc(item.title)+(item.count>1?' · '+item.count+' pages':'')+(item.name?' · '+esc(item.name):'')+'</a>'+
+   (item.seen?'':'<small>Unread</small>')+'</article>';
   const target=item.kind==='invite'?'/invitation':item.kind==='reply'?'/reply/'+item.target:'/moderation/'+item.target;
   return '<article class="row"><a data-community-notice="'+esc(item.id)+'" href="'+sharedCommunityLink(item.space)+target+'">'+
    esc(item.title)+' '+esc(labels[item.kind])+'</a>'+(item.seen?'':'<small>Unread</small>')+'</article>';
  }).join(''):'<p>You’re caught up.</p>');
 }
 document.addEventListener('click',async event=>{
- const link=event.target.closest('[data-community-notice]');
+ const link=event.target.closest('[data-community-notice],[data-activity-notice]');
  if(!link)return;
  event.preventDefault();
  try{
-  await sharedRequest('community-notifications',{id:link.dataset.communityNotice});
+  await sharedRequest(link.dataset.activityNotice?'activity-notices':'community-notifications',
+   {id:link.dataset.activityNotice||link.dataset.communityNotice});
   sharedBellPanel.hidePopover();
   if(location.hash===link.hash)render();else location.hash=link.hash;
  }catch(error){notify(error.message);}
@@ -132,7 +137,7 @@ function sharedCommunityPage(data){
    communityForm('join',id,sharedButton(space.policy==='Open'?'Join community':'Request to join','users')))+'</section>':'';
  return sharedShell(space.title,[space.kind,archived?'Archived':space.kind==='Forum'?'Public to signed-in writers':space.policy].join(' · '),
   '<div class="actions">'+sharedAction(sharedCommunityLink(),'All communities','chevron-left')+
-  (permissions.member&&space.kind!=='Forum'&&!sharedStaging?sharedAction(messengerHref('community',id),'Open chat in Inbox','mail'):'')+'</div><p>'+esc(space.description)+'</p>'+
+  (permissions.member&&space.kind!=='Forum'?sharedAction(messengerHref('community',id),'Open chat in Inbox','mail'):'')+'</div><p>'+esc(space.description)+'</p>'+
   (space.kind==='Forum'&&!canReport?'<p class="muted">Forum reporting opens when a local moderator is configured.</p>':'')+
   (space.end_date?'<p class="muted">End-date reminder '+esc(space.end_date)+'. The group stays open until the owner archives it.</p>':'')+
   sharedTagPills(space.metaTags)+(permissions.staff&&!archived&&space.kind!=='Forum'?'<details class="panel"><summary>Edit community tags</summary>'+
@@ -143,7 +148,7 @@ function sharedCommunityPage(data){
    [...(byParent.get(null)||[])].sort((a,b)=>Number(Boolean(b.pin))-Number(Boolean(a.pin))||b.votes-a.votes||b.created-a.created).map(post=>'<section class="shared-thread" data-community-match="discussion">'+postCard(post)+'</section>').join('')+
    (posts.length?'':'<p>No discussions yet.</p>')+'</section>':'')+
   (members.length?'<section class="panel"><h2>Members</h2>'+members.map(member=>'<p>'+esc(member.name)+' · @'+esc(member.handle)+' · '+esc(member.role)+
-   ' '+(member.handle!==sharedAccount.handle&&!sharedStaging?sharedAction('#shared/inbox/'+encodeURIComponent(member.handle),'Message','mail'):'')+'</p>'+
+   ' '+(member.handle!==sharedAccount.handle?sharedAction('#shared/inbox/'+encodeURIComponent(member.handle),'Message','mail'):'')+'</p>'+
    (cap.roles&&permissions.role==='owner'&&member.role!=='owner'&&!archived?communityForm('member',id,
     '<input type="hidden" name="handle" value="'+esc(member.handle)+'">'+list('Role for @'+esc(member.handle),'role',['member','moderator','none'],member.role)+
     sharedButton('Save member role','users','button')):'')).join('')+

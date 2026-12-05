@@ -1,0 +1,2 @@
+ALTER TABLE hosted_review_events ADD COLUMN note TEXT NOT NULL DEFAULT '';
+ALTER TABLE hosted_review_events ADD COLUMN version INTEGER NOT NULL DEFAULT 1;

@@ -1,17 +1,31 @@
 'use strict';
 
+function focusHostedTarget(id){
+ const target=document.getElementById(id);
+ if(!target){notify('This item is no longer available.');return;}
+ target.tabIndex=-1;
+ target.focus({preventScroll:true});
+ target.scrollIntoView({block:'nearest'});
+}
+
 function stagingHeader(){
  sharedNavigation.innerHTML=sharedCoreNavigation()+
   (discoveryMember()?sharedAction('#shared/community','Guilds & groups','shield-user','')+
    sharedAction('#shared/community/forum','Forum','message-square',''):'')+
   (sharedAccount&&sharedSiteAdmin?sharedAction('#shared/admin','Admin inbox','shield-check',''):'');
  for(const node of sharedHeaderNodes)if(node)node.hidden=true;
- inboxEnvelope.hidden=true;
+ updateInboxEnvelope();
+ inboxEnvelope.hidden=!discoveryMember();
+ if(discoveryMember())void refreshInboxBadge();
  sharedBell.hidden=!discoveryMember();
  if(discoveryMember())void refreshSharedBell();
  else if(sharedBellPanel.matches(':popover-open'))sharedBellPanel.hidePopover();
  sharedProfileShortcut.hidden=!sharedAccount;
- if(sharedAccount)sharedProfileShortcut.innerHTML=messengerAvatar(sharedAccount);
+ if(sharedAccount&&(sharedProfileShortcut.dataset.account!==sharedAccount.id||!sharedProfileShortcut.innerHTML)){
+  sharedProfileShortcut.dataset.account=sharedAccount.id;
+  delete sharedProfileShortcut.dataset.avatar;
+  sharedProfileShortcut.innerHTML=messengerAvatar(sharedAccount);
+ }
  sharedProfileShortcut.href='#shared/me';
  sharedProfileShortcut.title='My profile';
  sharedProfileShortcut.setAttribute('aria-label','My profile');
@@ -22,11 +36,13 @@ function stagingShell(title,body){
  return sharedShell(title,sharedProduction?'':'Accounts and invitations pilot',
   (sharedProduction?'':'<p class="note">Staging uses a separate database. Use test projects and approved testers.</p>')+body);
 }
-function stagingProfile(data,security){
+function stagingProfile(data,security,email,bridges){
  return stagingShell('Account','<section class="panel"><h2>'+esc(data.account.name)+'</h2><p>@'+esc(data.account.handle)+'</p>'+
   '<form data-shared-form="profile"><label>Pen name<input name="name" required maxlength="80" value="'+esc(data.account.name)+'"></label>'+
   sharedButton('Save pen name')+'</form></section>'+
-  accountSecurityPanel(security)+'<form class="actions" data-shared-form="logout">'+sharedButton('Sign out','log-out','button')+'</form>');
+  accountSecurityPanel(security)+emailPreferencePanel(email)+
+  '<section class="panel"><h2>Connections</h2>'+sharedAction('#shared/connections','Manage connections','users')+sharedBridgePreferences(bridges)+'</section>'+
+  '<form class="actions" data-shared-form="logout">'+sharedButton('Sign out','log-out','button')+'</form>');
 }
 function stagingProject(project,section){
  const audience='<section class="panel"><h2>Audience</h2><form data-shared-form="settings" data-project="'+project.id+'">'+
@@ -45,7 +61,8 @@ function stagingProject(project,section){
   (project.staff?sharedAction(sharedPath(project.id,'review'),'Review queue','clipboard-list'):'')+
   (project.role==='owner'?sharedAction(sharedPath(project.id,'access'),'Access & invitations','mail'):'')+
   (project.role==='owner'?sharedAction(sharedPath(project.id,'discovery'),'Discovery & cover','image'):'')+
-  (project.audience==='Public'?sharedAction(publicStoryHref(project.id),'Guest reader','external-link'):'')+'</div>'+
+  (project.audience==='Public'?sharedAction(publicStoryHref(project.id),'Guest reader','external-link'):'')+
+  (project.member?sharedAction(sharedPath(project.id,'email'),'Email notifications','bell'):'')+'</div>'+
   content);
 }
 function stagingExplore(data){
@@ -69,12 +86,20 @@ async function renderStaging(view,current,section,id,tab,item,revision){
  view.innerHTML='<p role="status">Opening Netyarn…</p>';
  try{
   if(section==='admin'){await renderSiteAdmin(view,current,id,tab);return;}
+  if(section==='inbox'){await openSharedMessenger(view,current,id,tab);return;}
   let html;
   if(section==='explore')html=stagingExplore(await sharedRequest('discover'));
   else if(section==='profile'){
-   const [data,security]=await Promise.all([sharedRequest('profile'),sharedRequest('auth-security')]);
+   const [data,security,email,bridges]=await Promise.all([sharedRequest('profile'),sharedRequest('auth-security'),
+    sharedRequest('email-preferences'),sharedRequest('bridge-preferences')]);
    profileSecurity=security;
-   html=stagingProfile(data,security);
+   html=stagingProfile(data,security,email,bridges);
+  }else if(section==='connections')html=sharedConnections(await sharedRequest('connections'));
+  else if(section==='report-outcome'){
+   const result=await sharedRequest('report-outcome/'+encodeURIComponent(id)+'/'+encodeURIComponent(tab));
+   html=sharedShell('Platform report outcome','',
+    '<section class="panel"><h2>'+esc(result.decision)+'</h2><p>'+esc(result.reason)+'</p>'+
+    '<p class="muted">'+esc(new Date(result.created).toLocaleString())+'</p></section>');
   }else if(section==='community'){
    if(id==='new')html=sharedCommunityCreate();
    else{
@@ -89,7 +114,18 @@ async function renderStaging(view,current,section,id,tab,item,revision){
   else if(section==='project'){
    project=(await sharedRequest('project/'+encodeURIComponent(id))).project;
    if(current!==sharedRenderId)return;
-   html=stagingProject(project,tab||'story');
+   if(tab==='email'){
+    const email=await sharedRequest('project/'+encodeURIComponent(id)+'/email-preferences');
+    html=sharedShell(project.title,'',sharedAction(sharedPath(id),'Back to story map','chevron-left')+emailPreferencePanel(email,id));
+   }else if(tab==='review'&&item&&revision?.startsWith('review-decision~')){
+    const page=await sharedRequest('review-outcome/'+id+'/'+encodeURIComponent(item)+'/'+encodeURIComponent(revision.split('~')[1]));
+    html=sharedShell('Review outcome',project.title,sharedAction(sharedPath(id),'Back to story map','chevron-left')+
+     '<section class="panel"><h2>'+esc(page.title)+'</h2>'+pill(esc(page.decision))+
+      '<p class="muted">Revision '+esc(String(page.version))+' · '+esc(new Date(page.created).toLocaleString())+'</p>'+
+      (page.note?'<p>'+esc(page.note)+'</p>':'')+
+      (page.status==='revision'?sharedAction(sharedPath(id,'revise')+'/'+item,'Revise submission','pencil','button primary'):
+       page.status==='published'?sharedAction(sharedPath(id)+'/'+item,'Open published page','book-open'):'')+'</section>');
+   }else html=stagingProject(project,tab||'story');
   }
   else{
    const {projects}=await sharedRequest('projects');
@@ -100,9 +136,15 @@ async function renderStaging(view,current,section,id,tab,item,revision){
   if(current!==sharedRenderId)return;
   view.innerHTML=html;
   if(section==='community'&&tab)focusCommunityTarget(tab,item);
+  if(section==='connections'&&id)focusHostedTarget('connection-'+id);
+  if(section==='project'&&tab==='review'&&item&&!revision?.startsWith('review-decision~'))focusHostedTarget('shared-review-'+item);
   if(project&&(!tab||tab==='story')){
    mountSharedStoryMap();
-   if(item)selectSharedMapPage(item,revision==='review'?'review':'read');
+   if(item){
+    const critique=revision?.startsWith('critique~')?revision.slice(9):'';
+    selectSharedMapPage(item,revision==='review'||critique?'review':'read');
+    if(critique)focusHostedTarget('shared-critique-'+critique);
+   }
   }
   if(project&&['draft','edit-draft','revise'].includes(tab)&&!startSharedStudio(project,tab,item)){
    view.innerHTML=stagingShell(project.title,'<p class="note">This draft is unavailable or your role can’t edit it.</p>'+

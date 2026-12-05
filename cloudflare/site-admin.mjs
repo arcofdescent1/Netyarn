@@ -1,3 +1,4 @@
+import {activityStatement} from './activity.mjs';
 const fault=(status,message)=>Object.assign(new Error(message),{status});
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const supportActions=['resolve','reopen'];
@@ -56,6 +57,8 @@ const queue=`WITH items AS (
  UNION ALL
  SELECT 'report',r.id,r.kind,a.handle,p.title,r.received FROM site_reports r
  JOIN accounts a ON a.id=r.reporter JOIN projects p ON p.id=r.project
+ UNION ALL
+ SELECT 'report',r.id,'message',a.handle,NULL,r.received FROM site_message_reports r JOIN accounts a ON a.id=r.reporter
  ), inbox AS (
  SELECT items.*,COALESCE((${latest}),'reopen') AS decision FROM items
  )`;
@@ -70,6 +73,12 @@ const reportItem=`SELECT r.*,p.title AS project_title,b.title AS page_title,b.bo
  LEFT JOIN project_critiques c ON c.id=r.critique JOIN accounts a ON a.id=COALESCE(c.author,b.author)
  JOIN accounts s ON s.id=r.reporter WHERE r.id=?`;
 
+const messageItem=`SELECT r.*,'message' kind,s.handle AS sender,a.name AS author_name,a.handle AS author_handle,
+ COALESCE(m.body,c.body) AS page_body,'{}' AS metadata,EXISTS(SELECT 1 FROM site_hidden_messages WHERE message=r.message) AS hidden
+ FROM site_message_reports r JOIN accounts s ON s.id=r.reporter
+ LEFT JOIN inbox_messages m ON r.thread_kind<>'community' AND m.id=r.message
+ LEFT JOIN community_chat c ON r.thread_kind='community' AND c.id=r.message
+ JOIN accounts a ON a.id=COALESCE(m.author,c.author) WHERE r.id=?`;
 export async function siteAdminInbox(db,{category,id,filter,admin,data}){
  if(!await isSiteAdmin(db,admin))throw fault(403,'Admin access is required.');
  if(!category){
@@ -80,7 +89,7 @@ export async function siteAdminInbox(db,{category,id,filter,admin,data}){
   return {items,counts};
  }
  if(!['support','report'].includes(category)||!uuid.test(id))throw fault(404,'This item is unavailable.');
- const item=await db.get(category==='support'?'SELECT id,topic AS kind,email AS sender,url,message,received FROM support_requests WHERE id=?':reportItem,id);
+ const item=await db.get(category==='support'?'SELECT id,topic AS kind,email AS sender,url,message,received FROM support_requests WHERE id=?':reportItem,id)||(category==='report'?await db.get(messageItem,id):null);
  if(!item)throw fault(404,'This item is unavailable.');
  const events=await db.all(`SELECT e.id,e.decision,e.reason,e.created,a.handle FROM site_admin_events e
   LEFT JOIN accounts a ON a.id=e.admin WHERE e.category=? AND e.item=? ORDER BY e.created DESC,e.rowid DESC LIMIT 100`,category,id);
@@ -105,10 +114,12 @@ export async function siteAdminInbox(db,{category,id,filter,admin,data}){
   event,category,id,admin.id,action,note,now,admin.id,category,id,data.lastEvent)];
  if(action==='hide'||action==='restore'){
   const [table,column,target]=item.kind==='critique'?['site_hidden_critiques','critique',item.critique]:
-   [item.kind==='page'?'site_hidden_pages':'site_hidden_images','page',item.page];
+   item.kind==='message'?['site_hidden_messages','message',item.message]:[item.kind==='page'?'site_hidden_pages':'site_hidden_images','page',item.page];
   changes.push(action==='hide'?db.stmt(`INSERT OR IGNORE INTO ${table}(${column}) SELECT ? WHERE EXISTS (SELECT 1 FROM site_admin_events WHERE id=?)`,target,event):
    db.stmt(`DELETE FROM ${table} WHERE ${column}=? AND EXISTS (SELECT 1 FROM site_admin_events WHERE id=?)`,target,event));
  }
+ if(category==='report')changes.push(activityStatement(db,{kind:'site-outcome',actor:admin.id,scope:item.project||'',target:id,detail:event,
+  sql:`SELECT reporter AS account FROM ${item.kind==='message'?'site_message_reports':'site_reports'} WHERE id=? AND EXISTS (SELECT 1 FROM site_admin_events WHERE id=?)`,args:[id,event]}));
  const [recorded]=await db.batch(changes);
  if(!recorded.meta.changes)throw fault(409,'The decision or your admin access changed. Reload this item.');
  return {saved:true};
